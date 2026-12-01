@@ -1,0 +1,19 @@
+.scratch/
+node_modules
+dist
+.env
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.swp
+*.swo
+
+# Runtime files
+.atelier-run/
+__pycache__/
+.venv/
+venv/
+node_modules/
+.pytest_cache/
