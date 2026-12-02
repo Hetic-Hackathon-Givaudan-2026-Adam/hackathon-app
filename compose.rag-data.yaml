@@ -1,0 +1,12 @@
+# Optional runtime mount for a private catalog outside the image.
+# UID 10001 needs write access if the existing vector cache must be generated.
+services:
+  backend:
+    environment:
+      ATELIER_DATA_DIR: /rag-data
+    volumes:
+      - type: bind
+        source: "${ATELIER_DATA_DIR:?Set ATELIER_DATA_DIR to an existing catalog directory}"
+        target: /rag-data
+        bind:
+          create_host_path: false
