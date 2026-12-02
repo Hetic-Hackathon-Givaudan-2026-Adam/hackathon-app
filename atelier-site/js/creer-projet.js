@@ -254,6 +254,7 @@
   const setEmpty = (on) => convo.classList.toggle("is-empty", on);
   // the field grows with the text, up to the CSS max-height (then it scrolls)
   function autosize() {
+    if (!input.getClientRects().length) { input.style.height = ""; return; }
     input.style.height = "auto";
     input.style.height = `${input.scrollHeight + (input.offsetHeight - input.clientHeight)}px`;
   }
@@ -910,6 +911,7 @@
       projectName: p.name,
       created: p.created || p.date,
       ...p.progressFields,
+      domain: b.domain || null,
       product: p.product || null,
       target: b.target || null,
       ambiance: b.ambiance || [],
@@ -995,6 +997,7 @@
         notes: [blend.top, blend.heart, blend.base].map((p) => cap(String(p || "").split(",")[0].trim())).join(" · "),
       } : null,
       brief: {
+        domain: state.domain || null,
         product: state.product, target: state.target, ambiance: state.ambiance, notes: state.notes, constraints: state.constraints,
         intensity: state.intensity, market: state.market, volume: state.volume, launch: state.launch,
         // commercial brief (steps 3-4) and usage (step 1), from the AI engine
@@ -1706,6 +1709,7 @@
         };
         transcript.forEach(({ input, reply, options, recap }, i) => {
           const label = input.text || ACTION_LABELS[input.action] ||
+            (input.action === "choose_domain" ? window.NotaWelcome?.domainLabel(input.values?.[0]) : null) ||
             (Array.isArray(input.values) ? input.values.join(", ") : Object.values(input.values || {}).filter(Boolean).join(", "));
           if (label) thread.append(h("div", { class: "msg msg--user" },
             h("p", { class: "msg-bubble" }, h("span", { class: "sr-only" }, "Vous : "), label)));
@@ -1728,9 +1732,13 @@
     FIELDS.forEach((k) => renderField(k, false));
     countEl.textContent = "· 0 élément";
     setStage(0);
-    runTurn(null);
-    // a new project opens on Nota's welcome; « Commencer » hands over to the field
-    window.NotaWelcome?.show(() => input.focus({ preventScroll: true }));
+    if (!window.NotaWelcome) { runTurn(null); return; }
+    window.NotaWelcome.show((key, label, turn) => {
+      lastVia = "text";
+      postUser(label);
+      // The welcome turn is local so either chat API can handle the next message.
+      runTurn({ type: "action", action: "choose_domain", values: [key] }, turn);
+    }, () => runTurn(null));
   }
 
   // A brand-new project (no project id): « Nouveau projet » in the history
