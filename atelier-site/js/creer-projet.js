@@ -383,7 +383,8 @@
         const entry = { input: userInput, reply: turn.message };
         if (turn.options) entry.options = turn.options;
         if (turn.recap) {
-          entry.recap = { details: turn.recapDetails || {}, fields: Object.fromEntries(FIELDS.map((k) => [k, state[k]])) };
+          entry.recap = { details: turn.recapDetails || {},
+            fields: { ...Object.fromEntries(FIELDS.map((k) => [k, state[k]])), productCategory: state.productCategory } };
         }
         const history = [...transcript, entry];
         // a simulated turn is not saved now; the next live turn saves the whole conversation
@@ -886,9 +887,11 @@
     };
     const row = (label, key) => h("div", {}, h("dt", {}, label), h("dd", {}, value(key) || "—"));
     const piste = state.aiPistes?.find((p) => p.family === state.aiFamily);
+    const category = snapshot ? snapshot.productCategory : state.productCategory;
     return h("div", { class: "recap" },
       h("p", { class: "recap-title" }, "Votre projet"),
       h("dl", { class: "recap-list" },
+        category ? h("div", {}, h("dt", {}, "Type choisi"), h("dd", {}, category)) : null,
         row("Produit", "product"), row("Cible", "target"), row("Ambiance", "ambiance"),
         row("Notes pressenties", "notes"), row("Exigences", "constraints"), row("Intensité", "intensity"),
         details.role ? h("div", {}, h("dt", {}, "Rôle des notes"), h("dd", {}, details.role)) : null,
@@ -912,6 +915,7 @@
       created: p.created || p.date,
       ...p.progressFields,
       domain: b.domain || null,
+      productCategory: b.productCategory || null,
       product: p.product || null,
       target: b.target || null,
       ambiance: b.ambiance || [],
@@ -998,6 +1002,7 @@
       } : null,
       brief: {
         domain: state.domain || null,
+        productCategory: state.productCategory || null,
         product: state.product, target: state.target, ambiance: state.ambiance, notes: state.notes, constraints: state.constraints,
         intensity: state.intensity, market: state.market, volume: state.volume, launch: state.launch,
         // commercial brief (steps 3-4) and usage (step 1), from the AI engine
@@ -1737,7 +1742,7 @@
       lastVia = "text";
       postUser(label);
       // The welcome turn is local so either chat API can handle the next message.
-      runTurn({ type: "action", action: "choose_domain", values: [key] }, turn);
+      runTurn({ type: "action", action: "choose_domain", values: [key], text: label }, turn);
     }, () => runTurn(null));
   }
 

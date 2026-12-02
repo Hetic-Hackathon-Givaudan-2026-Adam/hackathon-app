@@ -71,16 +71,46 @@
   /* ---------------- screen 1 · the creation domain ---------------- */
   const DOMAINS = [
     { key: "fine", label: "Parfumerie fine", en: "Fine Fragrance", img: "fine-fragrance",
-      product: "Parfum fin", prompt: "Racontez-moi le parfum que vous aimeriez porter. Quelle ambiance, quel souvenir ou quelle personne vous inspire ?",
+      prompt: "Quel caractère aimeriez-vous donner à cette fragrance ? Racontez-moi ce qui vous inspire.",
+      products: [
+        ["Parfums de luxe", "Parfum fin", null, "parfums-de-luxe"],
+        ["Eaux de parfum", "Parfum fin", null, "eaux-de-parfum"],
+        ["Eaux de toilette", "Parfum fin", null, "eaux-de-toilette"],
+        ["Parfums de niche", "Parfum fin", null, "parfums-de-niche"],
+        ["Brumes parfumées", "Brume parfumante", null, "brumes-parfumees"],
+      ],
       text: "Un parfum à porter, une signature sur la peau." },
     { key: "consumer", label: "Produits de consommation", en: "Consumer Products", img: "consumer-products",
-      prompt: "Quel produit du quotidien souhaitez-vous parfumer ? Racontez-moi aussi l’ambiance que vous aimeriez lui donner.",
+      prompt: "Quelle sensation aimeriez-vous retrouver en utilisant ce produit ?",
+      products: [
+        ["Shampoings et gels douche", null, "Vous imaginez un shampoing ou un gel douche ? Racontez-moi le produit que vous souhaitez parfumer.", "shampoings-gels-douche"],
+        ["Savons et déodorants", null, "Vous imaginez un savon ou un déodorant ? Racontez-moi votre projet.", "savons-deodorants"],
+        ["Lessives et adoucissants", null, "Quel produit souhaitez-vous parfumer, une lessive ou un adoucissant ?", "lessives-adoucissants"],
+        ["Bougies et parfums d’intérieur", null, "Vous imaginez une bougie ou un parfum d’intérieur ? Racontez-moi le produit que vous avez en tête.", "bougies-parfums-interieur"],
+        ["Produits ménagers", null, "Quel type de produit ménager voulez-vous parfumer ?", "produits-menagers"],
+        ["Dentifrices et bains de bouche", null, "Vous travaillez sur un dentifrice ou un bain de bouche ?", "dentifrices-bains-de-bouche"],
+      ],
       text: "Bougie, gel douche, lessive : le parfum du quotidien." },
     { key: "active", label: "Actifs cosmétiques", en: "Active Beauty", img: "active-beauty",
       prompt: "Décrivez-moi le soin que vous imaginez et l’effet que vous recherchez. Ces éléments serviront à préparer votre brief.",
+      products: [
+        ["Crèmes hydratantes", "Crème hydratante"],
+        ["Sérums anti-âge", "Sérum anti-âge"],
+        ["Soins anti-taches", "Soin anti-taches"],
+        ["Soins pour peaux sensibles", "Soin pour peaux sensibles"],
+        ["Masques pour le visage", "Masque pour le visage"],
+        ["Soins capillaires", null, "Quel soin capillaire imaginez-vous, et qu’aimeriez-vous qu’il apporte à votre clientèle ?"],
+      ],
       text: "Des soins qui agissent sur la peau et les cheveux." },
     { key: "ingredients", label: "Ingrédients de parfumerie", en: "Fragrance Ingredients", img: "fragrance-ingredients",
       prompt: "Racontez-moi votre création. Quelle note ou quelle matière recherchez-vous, et pour quel usage ?",
+      products: [
+        ["Huiles essentielles"],
+        ["Extraits naturels"],
+        ["Molécules odorantes"],
+        ["Matières premières aromatiques"],
+        ["Ingrédients de spécialité"],
+      ],
       text: "Des matières premières pour vos propres créations." },
   ];
 
@@ -119,20 +149,88 @@
           </span>
           <svg class="domain-arrow" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>`;
-      li.querySelector("button").addEventListener("click", () => {
-        li.classList.add("is-chosen");
-        hide(() => onChoose(d.key, d.label, {
-          message: d.prompt,
-          step: "product",
-          placeholder: "Décrivez votre idée avec vos mots…",
-          projectUpdates: { domain: d.label, ...(d.product ? { product: d.product } : {}) },
-        }));
+      li.querySelector("button").addEventListener("click", (event) => {
+        showProducts(root, screen, d, event.currentTarget, onChoose);
       });
       grid.append(li);
     });
     root.querySelector(".welcome-inner").append(screen);
     root.setAttribute("aria-labelledby", "domains-title");
     setTimeout(() => title.focus({ preventScroll: true }), 450);
+  }
+
+  function showProducts(root, screen, domain, previousButton, onChoose) {
+    const title = screen.querySelector(".domains-title");
+    const eyebrow = screen.querySelector(".welcome-eyebrow");
+    const progress = root.querySelector(".welcome-progress");
+    const domainGrid = screen.querySelector(".domains-grid");
+    const previousTitle = title.textContent;
+    const previousEyebrow = eyebrow.textContent;
+    const products = document.createElement("section");
+    products.className = "welcome-products";
+    products.setAttribute("aria-labelledby", title.id);
+    products.dataset.domain = domain.key;
+    products.innerHTML = `
+      <button type="button" class="products-back">← Changer d’univers</button>
+      <ul class="products-grid" role="list"></ul>`;
+    const grid = products.querySelector(".products-grid");
+
+    products.querySelector(".products-back").addEventListener("click", () => {
+      products.remove();
+      domainGrid.hidden = false;
+      root.classList.remove("is-products", "is-illustrated-products");
+      progress.setAttribute("aria-valuenow", "15");
+      title.textContent = previousTitle;
+      eyebrow.textContent = previousEyebrow;
+      previousButton.focus();
+    });
+
+    domain.products.forEach(([category, product, question, artwork], index) => {
+      const item = document.createElement("li");
+      item.style.setProperty("--i", index);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "product-choice";
+      if (artwork) {
+        button.classList.add("product-choice--illustrated");
+        const visual = document.createElement("span");
+        visual.className = `product-visual product-visual--${artwork}`;
+        const image = document.createElement("img");
+        image.src = `assets/produits/${artwork}.webp`;
+        image.alt = "";
+        image.decoding = "async";
+        visual.append(image);
+        button.append(visual);
+      }
+      const name = document.createElement("span");
+      name.className = "product-choice-label";
+      name.textContent = category;
+      button.append(name);
+      button.addEventListener("click", () => hide(() => onChoose(domain.key, category, {
+        message: question || domain.prompt,
+        step: product ? "ambiance" : "product",
+        placeholder: "Décrivez votre idée avec vos mots…",
+        projectUpdates: {
+          domain: domain.label,
+          productCategory: category,
+          ...(product ? { product } : {}),
+        },
+      })));
+      item.append(button);
+      grid.append(item);
+    });
+
+    domainGrid.hidden = true;
+    screen.append(products);
+    root.classList.add("is-products");
+    root.classList.toggle("is-illustrated-products", domain.products.some(([, , , artwork]) => artwork));
+    progress.setAttribute("aria-valuenow", "30");
+    eyebrow.textContent = domain.label;
+    title.textContent = domain.key === "ingredients"
+      ? "Quelle matière aimeriez-vous explorer ?"
+      : "Quel type de produit avez-vous en tête ?";
+    root.scrollTop = 0;
+    title.focus({ preventScroll: true });
   }
 
   function hide(then) {
@@ -147,7 +245,7 @@
   }
 
   let onKey = null;
-  // onChoose(key, label): a domain was picked · onSkip: Échap, straight to the conversation
+  // onChoose(key, category, turn): the user chose a product or material · onSkip: Échap opens the chat
   function show(onChoose, onSkip) {
     el?.remove();
     el = build();
