@@ -53,6 +53,10 @@ window.AtelierAPI = (() => {
     }),
   }, config.chatTimeoutMs, config.chatUrl);
 
+  api.personalRag = async (body, signal) => request("/rag-test/chat", {
+    method: "POST", signal, headers: {"Content-Type":"application/json"}, body:JSON.stringify(body),
+  }, 155000, "");
+
   api.question = async (projectState, question) => request("/atelier/question", {
     method: "POST",
     headers: { ...await token(), "Content-Type": "application/json" },
@@ -94,6 +98,7 @@ window.AtelierAPI = (() => {
   }, 20000);
 
   api.importBrief = async (file) => {
+    if (config.personalRagEnabled) throw new Error("Pour cet essai RAG, collez le texte de votre brief dans la conversation. L’import de fichiers n’est pas encore relié à ce parcours.");
     const body = new FormData();
     body.append("file", file, file.name);
     return request("/atelier/brief/import", { method: "POST", headers: await token(), body }, config.importTimeoutMs);
@@ -109,7 +114,12 @@ window.AtelierAPI = (() => {
     paint();
     try {
       // the pill shows the state of the AI that runs the conversation
-      const health = await request("/health", {}, config.healthTimeoutMs, config.chatUrl);
+      const health = await request(config.personalRagEnabled ? "/rag-test/health" : "/health", {}, config.healthTimeoutMs, config.personalRagEnabled ? "" : config.chatUrl);
+      if (config.personalRagEnabled) {
+        api.status = health.status === "ok" ? "connected" : "unavailable";
+        paint();
+        return api.status === "connected";
+      }
       api.status = !health.ollama.chat_model_installed ? "unavailable"
         : health.catalog_available && health.ollama.embed_model_installed && health.search !== "lexical"
           ? "connected" : "incomplete";
@@ -133,7 +143,7 @@ window.AtelierAPI = (() => {
         label.setAttribute("aria-live", "polite");
         pill.replaceChildren(dot, label);
       }
-      label.textContent = labels[api.status];
+      label.textContent = config.personalRagEnabled && api.status === "connected" ? "Serveur RAG disponible" : labels[api.status];
       pill.title = "Cliquer pour vérifier à nouveau.";
     });
   }

@@ -290,7 +290,7 @@
   let aiNoticeShown = false;
   const AI_NOTICE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.6v.1" /></svg>';
   function aiNotice() {
-    const note = h("p", { class: "msg-ai-note" }, h("span", { class: "msg-ai-icon" }), "Assistant IA · Ses propositions sont ensuite vérifiées par nos parfumeurs.");
+    const note = h("p", { class: "msg-ai-note" }, h("span", { class: "msg-ai-icon" }), window.AtelierConfig?.personalRagEnabled ? "Assistant IA · Références d’inspiration à valider avec un parfumeur." : "Assistant IA · Ses propositions sont ensuite vérifiées par nos parfumeurs.");
     note.querySelector(".msg-ai-icon").innerHTML = AI_NOTICE_ICON;
     return note;
   }
@@ -387,7 +387,7 @@
         }
         const history = [...transcript, entry];
         // a simulated turn is not saved now; the next live turn saves the whole conversation
-        if (simulated || endsSimulated) unsavedHistory = history;
+        if (turn.localOnly || simulated || endsSimulated) unsavedHistory = history;
         else {
           await persist(history, turn, id);
           if (id !== runId) return;
@@ -454,6 +454,23 @@
     if (turn.invalidateOffers) lockOffers();
     if (turn.cancelSample) dropOpenSummary();
     if (turn.recap) body.append(recapCard(turn.recapDetails));
+    if (turn.personalRag) {
+      body.append(h("p", {class:"choice-history"}, "Essai local du RAG · Aucune commande ni demande réelle envoyée."));
+      for (const reference of turn.ragRecommendations || []) {
+        body.append(h("div", {class:"option option--idea"},
+          h("strong", {}, reference.name), h("p", {}, reference.house || ""),
+          h("p", {}, reference.description || ""),
+          h("p", {}, "Référence d’inspiration uniquement. Compatibilité, certifications et disponibilité non vérifiées.")));
+      }
+      if (turn.ragRecommendations?.length) body.append(h("button", {type:"button",class:"btn btn-outline btn-small","data-offer":"",onclick:()=>{
+        if(busy) return; lockOffers(); postUser("Préparer un aperçu d’échantillon");
+        runTurn({type:"text",text:"Préparer un aperçu d’échantillon de la première référence"});
+      }}, "Préparer un aperçu d’échantillon"));
+      if (turn.ragSampleDraft) body.append(h("button", {type:"button",class:"btn btn-outline btn-small","data-offer":"",onclick:()=>{
+        if(busy) return; lockOffers(); postUser("Simuler ma demande d’échantillon");
+        runTurn({type:"action",action:"simulate_rag_sample",revision:turn.ragRevision});
+      }}, "Simuler ma demande d’échantillon"));
+    }
     if (turn.confirmBrief) {
       const version = state.aiBriefVersion;
       focusTarget = h("button", { type: "button", class: "btn btn-primary btn-small", "data-offer": "", onclick: () => {
@@ -1602,7 +1619,7 @@
     lockActive();
     postUser(text);
     // A completed live project can receive messages for the sales team.
-    if (state.step === "done" && !simulatedEnd && !window.AtelierFreeQuestions?.isQuestion(text)) {
+    if (!window.AtelierConfig?.personalRagEnabled && !window.AtelierConfig?.christelleRagEnabled && state.step === "done" && !simulatedEnd && !window.AtelierFreeQuestions?.isQuestion(text)) {
       answerAfterEnd(text);
       return;
     }

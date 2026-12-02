@@ -10,6 +10,25 @@
   const COLORS = ["rgba(230,0,126,.55)", "rgba(242,184,75,.7)", "rgba(255,190,220,.8)"];
   let el = null;
 
+  // Keep the original portrait and reuse its eyes as clipped layers.
+  // Only these small facial regions move; the bottle artwork stays unchanged.
+  function eyeLayer(name, x, y, width, height, skin) {
+    const cx = width / 2, cy = height / 2;
+    return `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+      <defs>
+        <radialGradient id="nota-skin-${name}"><stop stop-color="${skin}"/><stop offset="1" stop-color="#e8cec4"/></radialGradient>
+        <clipPath id="nota-eye-${name}"><ellipse cx="${cx}" cy="${cy}" rx="${cx}" ry="${cy}"/></clipPath>
+      </defs>
+      <g clip-path="url(#nota-eye-${name})">
+        <ellipse cx="${cx}" cy="${cy}" rx="${cx}" ry="${cy}" fill="url(#nota-skin-${name})"/>
+        <g class="nota-eye-gaze"><g class="nota-eye-blink" style="transform-origin:${cx}px ${cy}px">
+          <image href="assets/nota/nota.webp" x="${-x}" y="${-y}" width="1199" height="1312"/>
+        </g></g>
+        <path class="nota-eye-closed" d="M 12 ${cy} Q ${cx} ${cy + 12} ${width - 12} ${cy - 2}" fill="none" stroke="#593023" stroke-width="5" stroke-linecap="round"/>
+      </g>
+    </svg>`;
+  }
+
   function build() {
     const root = document.createElement("section");
     root.className = "welcome";
@@ -24,7 +43,11 @@
           <div class="welcome-drops"></div>
           <div class="nota">
             <div class="nota-tilt"><div class="nota-float">
-              <img src="assets/nota/nota.webp" alt="" width="1199" height="1312" decoding="async" />
+              <svg class="nota-avatar" viewBox="0 0 1199 1312" width="1199" height="1312" aria-hidden="true" focusable="false">
+                <image href="assets/nota/nota.webp" width="1199" height="1312"/>
+                ${eyeLayer("left", 464, 518, 78, 80, "#e9cdc5")}
+                ${eyeLayer("right", 659, 502, 64, 77, "#e8c8bc")}
+              </svg>
             </div></div>
             <span class="nota-shadow"></span>
           </div>
@@ -62,8 +85,14 @@
         const dx = (e.clientX - (box.left + box.width / 2)) / box.width;
         const dy = (e.clientY - (box.top + box.height / 2)) / box.height;
         tilt.style.transform = `rotate(${(dx * 6).toFixed(2)}deg) translate(${(dx * 10).toFixed(1)}px, ${(dy * 6).toFixed(1)}px)`;
+        root.style.setProperty("--nota-look-x", `${Math.max(-5, Math.min(5, dx * 10)).toFixed(1)}px`);
+        root.style.setProperty("--nota-look-y", `${Math.max(-3, Math.min(3, dy * 6)).toFixed(1)}px`);
       });
-      root.addEventListener("pointerleave", () => { tilt.style.transform = ""; });
+      root.addEventListener("pointerleave", () => {
+        tilt.style.transform = "";
+        root.style.removeProperty("--nota-look-x");
+        root.style.removeProperty("--nota-look-y");
+      });
     }
     return root;
   }
@@ -97,7 +126,7 @@
     screen.innerHTML = `
       <header class="domains-heading">
         <p class="welcome-eyebrow">Le point de départ</p>
-        <h2 class="nota-bubble domains-title" id="domains-title" tabindex="-1">Dans quel univers imaginez-vous votre création ?</h2>
+        <h2 class="domains-title" id="domains-title" tabindex="-1">Dans quel univers imaginez-vous <em>votre <span class="domains-title-end">création</span></em><span class="domains-title-end">&nbsp;?</span></h2>
       </header>
       <ul class="domains-grid" role="list"></ul>`;
     const stage = root.querySelector(".welcome-stage");
@@ -110,7 +139,7 @@
       const li = document.createElement("li");
       li.style.setProperty("--i", i);
       li.innerHTML = `
-        <button type="button" class="domain-card">
+        <button type="button" class="domain-card" data-domain="${d.key}">
           <img src="assets/domaines/${d.img}.webp" alt="" loading="eager" decoding="async" />
           <span class="domain-text">
             <span class="domain-en">${d.en}</span>

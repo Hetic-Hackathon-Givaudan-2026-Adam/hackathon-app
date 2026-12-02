@@ -231,15 +231,15 @@ em { font-style: italic; }
   width: 42px;
   height: 42px;
   padding: 0;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--accent);
   border-radius: 50%;
-  background: transparent;
-  color: var(--ink);
+  background: var(--accent);
+  color: #fff;
   cursor: pointer;
   transition: background-color 0.4s var(--ease), color 0.4s var(--ease);
 }
 .avatar-btn:hover,
-.avatar-btn[aria-expanded="true"] { background: var(--ink); color: var(--page); }
+.avatar-btn[aria-expanded="true"] { background: var(--accent-deep); color: #fff; }
 .avatar-btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
 .avatar-initials {
   font-family: var(--font-body);

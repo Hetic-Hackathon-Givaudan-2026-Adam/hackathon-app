@@ -575,6 +575,15 @@
   }
 
   async function getAssistantTurn(projectState, userInput, simulation = false, signal) {
+    if (window.AtelierConfig?.christelleRagEnabled) {
+      if (["sample", "expert", "request_sample", "request_expert"].includes(userInput?.action)) return {
+        step:"done",localOnly:true,simulated:true,sideQuestion:true,projectUpdates:{},
+        message:"Simulation uniquement : aucune demande d’échantillon ni transmission à un expert n’a été envoyée.",
+      };
+      const turn = await AtelierAPI.chat(projectState, userInput, signal);
+      return {...turn,localOnly:true,sideQuestion:true};
+    }
+    if (window.AtelierConfig?.personalRagEnabled) return window.AtelierRagConnection.turn(projectState || {}, userInput, signal);
     const step = projectState?.step;
     const text = (userInput?.text || "").trim();
     const questionTurn = await window.AtelierFreeQuestions?.turn(projectState || {}, userInput);
