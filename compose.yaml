@@ -1,6 +1,50 @@
 name: hackathon
 
 services:
+  frontend:
+    build: ./atelier-site
+    init: true
+    ports:
+      - "127.0.0.1:5500:5500"
+    environment:
+      SUPABASE_URL: "${SUPABASE_URL:-}"
+      SUPABASE_ANON_KEY: "${SUPABASE_ANON_KEY:-}"
+      # This address is used by JavaScript in the browser.
+      ATELIER_API_URL: "${ATELIER_API_URL:-http://127.0.0.1:8001}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5500/js/runtime-config.js', timeout=2).close()"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  backend:
+    build: ./atelier-rag-api
+    init: true
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      SUPABASE_URL: "${SUPABASE_URL:-}"
+      SUPABASE_ANON_KEY: "${SUPABASE_ANON_KEY:-}"
+      SUPABASE_SERVICE_ROLE_KEY: "${SUPABASE_SERVICE_ROLE_KEY:-}"
+      ALLOWED_ORIGINS: "${ALLOWED_ORIGINS:-http://localhost:5500,http://127.0.0.1:5500}"
+      # The loopback URL from the local .env example cannot reach host Ollama.
+      OLLAMA_HOST: "${ATELIER_DOCKER_OLLAMA_HOST:-http://host.docker.internal:11434}"
+      CHAT_MODEL: "${CHAT_MODEL:-qwen2.5:3b}"
+      EMBED_MODEL: "${EMBED_MODEL:-bge-m3}"
+      USE_LLM: "${USE_LLM:-1}"
+      LLM_TIMEOUT: "${LLM_TIMEOUT:-45}"
+      LLM_IMPORT_TIMEOUT: "${LLM_IMPORT_TIMEOUT:-60}"
+      EXPLAIN_TIMEOUT: "${EXPLAIN_TIMEOUT:-40}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/health', timeout=6).close()"]
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+
+  # The existing Dev Container runs Compose up without selecting services.
   dev:
     build:
       context: .
