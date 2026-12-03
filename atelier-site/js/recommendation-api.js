@@ -36,9 +36,17 @@ window.AtelierRecommendationAPI = (() => {
     const url=endpoint(base);
     const headers={'Content-Type':'application/json'};
     if(/(^|\.)ngrok(-free)?\.(app|dev|io)$/.test(new URL(url).hostname))headers['ngrok-skip-browser-warning']='true';
+    const production=window.AtelierConfig?.publicDeployment;
+    if(production){
+      const expected=new URL('/sensory/recommend',window.location.origin).href;
+      if(url!==expected)throw new Error('Utilisez la passerelle sensorielle Atelier.');
+      const {data,error}=await supabaseClient.auth.getSession();
+      if(error||!data?.session?.access_token)throw new Error('Reconnectez-vous pour continuer.');
+      headers.Authorization=`Bearer ${data.session.access_token}`;
+    }
     const body=JSON.stringify({query:query(state),top_k:3,semantic_weight:0.4});
     let response;
-    try { response=await fetch(url,{method:'POST',headers,body,signal}); }
+    try { response=await fetch(url,{method:'POST',headers,body,signal,redirect:production?'error':'follow'}); }
     catch(error) { if(error.name==='AbortError')throw error;throw new Error('Connexion à l’API impossible. Vérifiez son adresse, son démarrage et l’autorisation du site (CORS).'); }
     if(!response.ok)throw new Error(response.status===422?'Le format du brief a été refusé par l’API (422).':`L’API de recommandations a répondu ${response.status}.`);
     let data;

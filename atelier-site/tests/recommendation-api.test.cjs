@@ -54,3 +54,25 @@ test('manual cache reset and pre-cancelled search work without a network request
  const controller=new AbortController();controller.abort();await assert.rejects(API.recommendRaw(s,'https://atelier.example/sensory',controller.signal),{name:'AbortError'});
  assert.equal(calls,0);await API.recommendRaw(s,'https://atelier.example/sensory');API.clearCache();await API.recommendRaw(s,'https://atelier.example/sensory');assert.equal(calls,2);
 });
+
+test('public recommendations send the bearer only through the site gateway', async () => {
+  const calls = [];
+  const { API, s, window, context } = setup(async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, json: async () => fixture() };
+  });
+  window.location = { origin: 'https://atelier.example' };
+  window.AtelierConfig = { publicDeployment: true };
+  const auth = { getSession: async () => ({ data: { session: null } }) };
+  context.supabaseClient = { auth };
+
+  await assert.rejects(API.recommendRaw(s, 'https://outside.example'), /passerelle/);
+  await assert.rejects(API.recommendRaw(s, 'https://atelier.example/sensory'), /Reconnectez-vous/);
+  assert.equal(calls.length, 0);
+
+  auth.getSession = async () => ({ data: { session: { access_token: 'fixture-token' } } });
+  await API.recommendRaw(s, 'https://atelier.example/sensory');
+  assert.equal(calls[0].url, 'https://atelier.example/sensory/recommend');
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer fixture-token');
+  assert.equal(calls[0].options.redirect, 'error');
+});

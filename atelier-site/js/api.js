@@ -3,6 +3,9 @@ window.AtelierAPI = (() => {
   const api = { status: "unknown" };
 
   async function request(path, options, timeout, base = config.apiUrl) {
+    if (!base && (path.startsWith("/atelier/") || path === "/health")) {
+      throw new Error("L’API Atelier n’est pas configurée.");
+    }
     let response;
     const deadline = AbortSignal.timeout(timeout);
     const signal = options?.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
@@ -12,6 +15,7 @@ window.AtelierAPI = (() => {
         // ngrok (free plan) shows a warning page to browsers unless this header is sent
         headers: { "ngrok-skip-browser-warning": "true", ...(options?.headers || {}) },
         signal,
+        redirect: config.publicDeployment ? "error" : "follow",
       });
     } catch (error) {
       if (options?.signal?.aborted || (!(error instanceof TypeError) && error.name !== "TimeoutError")) throw error;

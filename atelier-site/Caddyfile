@@ -42,11 +42,7 @@
 		request_body {
 			max_size 10MiB
 		}
-		forward_auth backend:8001 {
-			uri /atelier/compositions
-		}
 		reverse_proxy frontend:5500 {
-			header_up -Authorization
 			header_up -Cookie
 		}
 	}
