@@ -36,12 +36,11 @@ window.AtelierNoteSuggestions = (() => {
     const existing = state.notes || [];
     const inferred = result.projectUpdates.notes.filter((note) => !existing.includes(note) && !mentioned(note, text));
     if (!inferred.length) return result;
+    // guessed notes never enter the brief, and the journey goes on to the next field
+    // (no detour question: the AI only comes in at the end, for the recommendation)
     const verified = result.projectUpdates.notes.filter((note) => !inferred.includes(note));
-    return {...result, sideQuestion:true,
-      message:`Pour cette direction, nous pourrions explorer les pistes suivantes : ${inferred.join(", ")}. Ce sont des suggestions, pas encore des choix de votre brief. Lesquelles souhaitez-vous retenir, ou préférez-vous une autre idée ?`,
-      chips:null, groups:null,
-      projectUpdates:{...result.projectUpdates, notes:[...new Set([...existing, ...verified])],
-        pendingNoteSuggestions:inferred, pendingNoteQuestion:result.message},
+    return {...result,
+      projectUpdates:{...result.projectUpdates, notes:[...new Set([...existing, ...verified])]},
     };
   }
   return {turn, decorate};
