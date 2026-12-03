@@ -41,6 +41,16 @@ class Handler(SimpleHTTPRequestHandler):
         self.serve_asset()
 
     def do_POST(self):
+        if urlsplit(self.path).path == "/sensory/brief":
+            from sensory_brief import extract
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 10 * 1024 * 1024:
+                    return self.send_json(413, {"detail": "Le document doit faire moins de 10 Mo."})
+                text = extract(unquote(self.headers.get("X-Filename", "")), self.rfile.read(length))
+                return self.send_json(200, {"text": text})
+            except (ValueError, UnicodeError) as error:
+                return self.send_json(422, {"detail": str(error)})
         if urlsplit(self.path).path == "/rag-test/import":
             if not self.rag_enabled():
                 return self.send_json(404, {"detail": "Le RAG personnel est désactivé sur ce serveur."})

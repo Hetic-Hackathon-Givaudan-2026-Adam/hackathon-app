@@ -1005,6 +1005,8 @@
         aiBrief: state.aiBrief, aiBriefVersion: state.aiBriefVersion, aiConfirmedVersion: state.aiConfirmedVersion,
         aiAsked: state.aiAsked, aiPistes: state.aiPistes, aiFamily: state.aiFamily,
         discoveryQuestion: state.discoveryQuestion,
+        projectStage: state.projectStage || null, projectStageKey: state.projectStageKey || null,
+        sensoryBrief: state.sensoryBrief || null, sensoryJourney: state.sensoryJourney || null,
       },
       step: state.step,
       created: state.created || undefined,
@@ -1761,7 +1763,8 @@
     window.NotaWelcome.show(async (key, label, turn, tell = {}) => {
       lastVia = "text";
       const seq = startSeq;
-      postUser(label);
+      const answer = turn.userLabel || label; // e.g. « Eaux de parfum · J’ai une idée à explorer », or the sensory brief
+      postUser(answer);
       if (tell.kind === "brief") {
         // the product is chosen: the brief dropped on « Racontez-moi » goes to the import
         applyUpdates(turn.projectUpdates);
@@ -1773,7 +1776,7 @@
         return;
       }
       // The welcome turn is local so either chat API can handle the next message.
-      await runTurn({ type: "action", action: "choose_domain", values: [key], text: label }, turn);
+      await runTurn({ type: "action", action: "choose_domain", values: [key], text: answer }, turn);
       if (seq !== startSeq) return; // the client left (new project, another conversation)
       window.NotaHistoire?.dock(tell.story);
       // the words told on « Racontez-moi » answer the product question
