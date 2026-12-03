@@ -103,7 +103,7 @@
     const header=document.querySelector('.site-header');
     control=document.createElement('div');control.className='language-switch';control.setAttribute('role','group');control.setAttribute('translate','no');
     for(const code of ['fr','en']){const button=document.createElement('button');button.type='button';button.lang=code;button.textContent=code.toUpperCase();button.setAttribute('aria-label',code==='fr'?'Français':'English');button.addEventListener('click',()=>setLanguage(code));control.append(button);}
-    if(header)header.insertBefore(control,header.querySelector('.site-nav'));else{control.classList.add('language-switch--floating');document.body.append(control);}
+    if(header)header.append(control);else{control.classList.add('language-switch--floating');document.body.append(control);}
     document.documentElement.lang=language;translate(document.body);paintControl();
     observer=new MutationObserver(records=>{
       observer.disconnect();
