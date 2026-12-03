@@ -4,8 +4,8 @@ import json
 import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
-from urllib.request import Request, urlopen
+from urllib.parse import unquote, urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from urllib.error import HTTPError, URLError
 
 ROOT = Path(__file__).resolve().parent
@@ -20,6 +20,30 @@ def public_key(key):
         return json.loads(base64.urlsafe_b64decode(payload + "===")).get("role") == "anon"
     except (IndexError, ValueError, AttributeError):
         return False
+
+
+def public_deployment():
+    return os.getenv("ATELIER_PUBLIC_DEPLOYMENT") == "1" or os.getenv("RENDER") == "true"
+
+
+def https_url(value):
+    try:
+        target = urlsplit(value)
+        return (
+            target.scheme == "https" and target.hostname
+            and not (target.username or target.password or target.query or target.fragment)
+            and "\\" not in value and not any(char.isspace() for char in value)
+        )
+    except ValueError:
+        return False
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+open_upstream = build_opener(NoRedirect()).open
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -38,7 +62,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if urlsplit(self.path).path == "/rag-test/health":
             return self.proxy_rag("/health")
-        if urlsplit(self.path).path == "/api/health" and os.getenv("ATELIER_PUBLIC_DEPLOYMENT") == "1":
+        if urlsplit(self.path).path == "/api/health" and public_deployment() and os.getenv("ATELIER_API_URL") == "/api":
             try:
                 with urlopen("http://backend:8001/health", timeout=4) as response:
                     upstream = json.load(response)
@@ -53,7 +77,12 @@ class Handler(SimpleHTTPRequestHandler):
         self.serve_asset()
 
     def do_POST(self):
-        if urlsplit(self.path).path == "/sensory/brief":
+        path = urlsplit(self.path).path
+        if public_deployment() and path in {"/sensory/brief", "/sensory/recommend"}:
+            status, detail = self.client_access()
+            if status != 200:
+                return self.send_json(status, {"detail": detail})
+        if path == "/sensory/brief":
             from sensory_brief import extract
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -63,9 +92,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, {"text": text})
             except (ValueError, UnicodeError) as error:
                 return self.send_json(422, {"detail": str(error)})
-        if urlsplit(self.path).path == "/sensory/recommend":
+        if path == "/sensory/recommend":
             return self.recommend()
-        if urlsplit(self.path).path == "/rag-test/import":
+        if path == "/rag-test/import":
             if not self.rag_enabled():
                 return self.send_json(404, {"detail": "Le RAG personnel est désactivé sur ce serveur."})
             try:
@@ -78,7 +107,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not content_type.startswith("multipart/form-data;"):
                 return self.send_json(415, {"detail": "Déposez un fichier PDF, Word ou texte."})
             return self.proxy_rag("/brief/import", self.rfile.read(length), content_type)
-        if urlsplit(self.path).path != "/rag-test/chat":
+        if path != "/rag-test/chat":
             self.send_error(404)
             return
         if not self.rag_enabled():
@@ -103,6 +132,42 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, UnicodeError):
             return self.send_json(422, {"detail": "Écrivez un message de 1 à 2 000 caractères."})
         return self.proxy_rag("/chat", json.dumps(body).encode())
+
+    def client_access(self):
+        scheme, _, token = self.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not token or any(char.isspace() for char in token):
+            return 401, "Connectez-vous à Atelier."
+        base = os.getenv("SUPABASE_URL", "").rstrip("/")
+        key = os.getenv("SUPABASE_ANON_KEY", "")
+        if not https_url(base) or urlsplit(base).path or not key or not public_key(key):
+            return 503, "Supabase doit être configuré."
+        headers = {"Authorization": f"Bearer {token}", "apikey": key, "Accept": "application/json"}
+        try:
+            with open_upstream(Request(base + "/auth/v1/user", headers=headers), timeout=5) as response:
+                user_id = json.load(response)["id"]
+            if not isinstance(user_id, str) or not user_id:
+                raise ValueError("Missing user identity")
+        except HTTPError as error:
+            error.close()
+            if error.code in (401, 403):
+                return 401, "Session invalide ou expirée."
+            return 503, "Supabase Auth indisponible."
+        except (OSError, ValueError, TypeError, KeyError):
+            return 503, "Supabase Auth indisponible."
+        params = urlencode({"select": "role", "id": f"eq.{user_id}"})
+        try:
+            with open_upstream(Request(f"{base}/rest/v1/profiles?{params}", headers=headers), timeout=5) as response:
+                profiles = json.load(response)
+            if isinstance(profiles, list) and len(profiles) == 1 and profiles[0]["role"] == "client":
+                return 200, ""
+            return 403, "Un compte client est requis."
+        except HTTPError as error:
+            error.close()
+            if error.code in (401, 403):
+                return 403, "Accès Supabase refusé."
+            return 503, "Données Supabase indisponibles."
+        except (OSError, ValueError, TypeError, KeyError):
+            return 503, "Données Supabase indisponibles."
 
     def send_json(self, status, body):
         data = json.dumps(body, ensure_ascii=False).encode()
@@ -156,17 +221,18 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             return self.send_json(503, {"detail": "L’adresse du moteur de recommandation n’est pas valide."})
         local = target.scheme == "http" and target.hostname in {"127.0.0.1", "localhost"}
-        if not target.hostname or not (target.scheme == "https" or local) or target.username or target.password or target.query or target.fragment:
+        if not target.hostname or not (https_url(base) or (local and not public_deployment())) or target.username or target.password or target.query or target.fragment:
             return self.send_json(503, {"detail": "L’adresse du moteur de recommandation n’est pas valide."})
         data = json.dumps({"query": query.strip(), "top_k": 3}, ensure_ascii=False).encode()
         try:
             request = Request(base + "/recommend", data=data, headers={
                 "Content-Type": "application/json; charset=utf-8", "Accept": "application/json",
                 "ngrok-skip-browser-warning": "1", "User-Agent": "atelier-local"})
-            with urlopen(request, timeout=300) as response:
+            with open_upstream(request, timeout=300) as response:
                 result = json.load(response)
             return self.send_json(200, result)
         except HTTPError as error:
+            error.close()
             return self.send_json(502, {"detail": f"Le moteur de recommandation a répondu {error.code}. Réessayez dans un instant."})
         except TimeoutError:
             return self.send_json(504, {"detail": "Le moteur de recommandation n’a pas répondu à temps. Réessayez dans un instant."})
@@ -174,7 +240,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(503, {"detail": "Le moteur de recommandation ne répond pas. Vérifiez qu’il est bien lancé, puis réessayez."})
 
     def rag_enabled(self):
-        return os.getenv("ATELIER_RAG_TEST_MODE") == "1" or os.getenv("ATELIER_PERSONAL_RAG_MODE") == "1"
+        return not public_deployment() and (
+            os.getenv("ATELIER_RAG_TEST_MODE") == "1" or os.getenv("ATELIER_PERSONAL_RAG_MODE") == "1"
+        )
 
 
     def do_HEAD(self):
@@ -184,10 +252,18 @@ class Handler(SimpleHTTPRequestHandler):
         path = unquote(urlsplit(self.path).path)
         if path == "/js/runtime-config.js":
             key = os.getenv("SUPABASE_ANON_KEY", "")
-            production = os.getenv("ATELIER_PUBLIC_DEPLOYMENT") == "1"
+            production = public_deployment()
             supabase_url = os.getenv("SUPABASE_URL", "")
-            if production and (not key or not supabase_url.startswith("https://")):
+            api_url = os.getenv("ATELIER_API_URL", "" if production else "http://127.0.0.1:8001").rstrip("/")
+            sensory_url = os.getenv("ATELIER_SENSORY_CHAT_URL", "")
+            if production and (not key or not https_url(supabase_url) or urlsplit(supabase_url.rstrip("/")).path):
                 self.send_error(503, "Production requires a public Supabase configuration")
+                return
+            if production and not (
+                (https_url(api_url) or api_url == "/api")
+                and (not sensory_url or (api_url == "/api" and sensory_url == "/sensory-api"))
+            ):
+                self.send_error(503, "Production requires a valid Atelier API URL")
                 return
             if not public_key(key):
                 self.send_error(500, "A public Supabase key is required")
@@ -195,12 +271,12 @@ class Handler(SimpleHTTPRequestHandler):
             data = ("window.AtelierRuntime = " + json.dumps({
                 "supabaseUrl": supabase_url,
                 "publicDeployment": production,
-                "sensoryChatUrl": os.getenv("ATELIER_SENSORY_CHAT_URL", ""),
+                "sensoryChatUrl": sensory_url,
                 "supabaseKey": key,
-                "apiUrl": os.getenv("ATELIER_API_URL", "http://127.0.0.1:8001"),
-                "chatUrl": os.getenv("ATELIER_CHAT_URL", "http://127.0.0.1:8000"),
-                "personalRagEnabled": os.getenv("ATELIER_PERSONAL_RAG_MODE", "0") == "1",
-                "christelleRagEnabled": os.getenv("ATELIER_CHRISTELLE_RAG_MODE", "0") == "1",
+                "apiUrl": api_url,
+                "chatUrl": api_url if production else os.getenv("ATELIER_CHAT_URL", "http://127.0.0.1:8000"),
+                "personalRagEnabled": not production and os.getenv("ATELIER_PERSONAL_RAG_MODE", "0") == "1",
+                "christelleRagEnabled": not production and os.getenv("ATELIER_CHRISTELLE_RAG_MODE", "0") == "1",
             }) + ";").encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/javascript; charset=utf-8")
@@ -224,6 +300,9 @@ class Handler(SimpleHTTPRequestHandler):
             len(parts) == 1 and (target.suffix == ".html" or target.name == "video.mp4")
             or len(parts) > 1 and parts[0] in ASSETS and target.is_relative_to(ROOT / parts[0])
         )
+        if public_deployment() and target == ROOT / "nota-apercu.html":
+            self.send_error(404)
+            return
         if not public or not target.is_relative_to(ROOT) or not target.is_file():
             self.send_error(404)
             return
