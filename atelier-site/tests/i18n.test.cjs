@@ -27,10 +27,10 @@ test('personalisation preserves the actual name in both languages',()=>{
 test('English brief templates preserve customer wording and confirmed content',()=>{
  const {M}=setup('en');const s=M.create({category:'Parfums de luxe'});
  s.story='Je veux une fraise fraîche';s.exclusions='vanille';s.seasons=['summer'];
- M.confirm(s);assert.match(s.requestSentence,/^I would like to create a premium fragrance/);
- assert.match(s.requestSentence,/Je veux une fraise fraîche/);assert.match(s.requestSentence,/scents to avoid: vanille/);
- assert.match(s.requestSentence,/Summer/);assert.equal(M.approved(s),true);
- const saved=s.requestSentence;M.prepareSentence(s);assert.equal(s.requestSentence,saved);
+ M.confirm(s);assert.match(s.sentence,/^I would like to create a premium fragrance/);
+ assert.match(s.sentence,/Je veux une fraise fraîche/);assert.match(s.sentence,/scents to avoid: vanille/);
+ assert.match(s.sentence,/Summer/);assert.equal(M.approved(s),true);
+ const saved=s.sentence;M.query(s);assert.equal(s.sentence,saved);
 });
 test('English negative wording also filters catalogue references',()=>{
  const {M}=setup('en');const s=M.create({category:'Eaux de parfum'});s.story='a woody perfume without vanilla';M.confirm(s);

@@ -110,19 +110,20 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.request("/rag-test/chat", {"message": "Bonjour"})[0], 503)
 
     def test_recommendation_proxy_preserves_query_without_forwarding_identity(self):
-        os.environ["ATELIER_RECOMMENDATION_API_URL"] = f"http://127.0.0.1:{self.backend.server_port}"
-        body = {"query": "Un parfum marin sans vanille.", "top_k": 3, "semantic_weight": 0.4}
-        self.assertEqual(self.request("/recommendation-api/recommend", body)[0], 200)
+        os.environ["ATELIER_RECOMMEND_API_URL"] = f"http://127.0.0.1:{self.backend.server_port}"
+        self.assertEqual(self.request("/sensory/recommend", {"query": " Un parfum marin sans vanille. ", "top_k": 9})[0], 200)
         path, actual, headers = Backend.calls[-1]
         self.assertEqual(path, "/recommend")
-        self.assertEqual(actual, body)
+        self.assertEqual(actual, {"query": "Un parfum marin sans vanille.", "top_k": 3})
         self.assertNotIn("Authorization", headers)
         self.assertNotIn("Cookie", headers)
-        self.assertEqual(self.request("/recommendation-api/health")[0], 200)
 
     def test_recommendation_proxy_rejects_bad_payloads_before_contacting_server(self):
-        for body in ({"query": "a"}, {"query": "Bonjour", "token": "secret"}, {"query": "Bonjour", "top_k": True}, {"query": "Bonjour", "semantic_weight": 2}):
-            self.assertEqual(self.request("/recommendation-api/recommend", body)[0], 422)
+        os.environ["ATELIER_RECOMMEND_API_URL"] = f"http://127.0.0.1:{self.backend.server_port}"
+        for body in ({"query": "a"}, {"query": 12}, {"query": "x" * 2001}):
+            self.assertEqual(self.request("/sensory/recommend", body)[0], 422)
+        os.environ["ATELIER_RECOMMEND_API_URL"] = "http://example.com"
+        self.assertEqual(self.request("/sensory/recommend", {"query": "Bonjour"})[0], 503)
         self.assertEqual(Backend.calls, [])
         self.assertEqual(Backend.calls, [])
 

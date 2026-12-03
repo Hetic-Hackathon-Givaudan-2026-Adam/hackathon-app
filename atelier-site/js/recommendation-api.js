@@ -6,7 +6,7 @@ window.AtelierRecommendationAPI = (() => {
 
   function query(state) {
     if(!window.AtelierSensoryModel.approved(state))throw new Error('Confirmez votre brief avant la recherche.');
-    const text=state.requestSentence;
+    const text=typeof window.AtelierSensoryModel.query==='function'?window.AtelierSensoryModel.query(state):state.requestSentence;
     if(text.length<3||text.length>2000)throw new Error('Cette API accepte 2 000 caractères maximum. Raccourcissez votre histoire ou votre direction dans le brief.');
     return text;
   }
@@ -43,7 +43,8 @@ window.AtelierRecommendationAPI = (() => {
     if(!response.ok)throw new Error(response.status===422?'Le format du brief a été refusé par l’API (422).':`L’API de recommandations a répondu ${response.status}.`);
     let data;
     try { data=await response.json(); } catch { throw new Error('L’adresse ne renvoie pas une réponse JSON. Vérifiez l’adresse de l’API.'); }
-    return toTurn(data);
+    toTurn(data); // Validate before keeping a successful response in cache.
+    return data;
   }
   // Private to this tab: never write client briefs to localStorage or a shared cache.
   const TTL=30*60*1000, MAX_ENTRIES=20;
@@ -56,7 +57,7 @@ window.AtelierRecommendationAPI = (() => {
     for(const entry of pending.values())entry.controller.abort();
     pending.clear();
   }
-  function recommend(state,base,signal) {
+  function recommendRaw(state,base,signal) {
     try {
       const account=window.AtelierSession?.get()?.id||null;
       if(account!==owner){clearCache();owner=account;}
@@ -101,5 +102,6 @@ window.AtelierRecommendationAPI = (() => {
   // A logout clears results immediately, even before another search starts.
   window.addEventListener?.('pagehide',clearCache);
   if(typeof supabaseClient!=='undefined')supabaseClient?.auth?.onAuthStateChange?.(()=>clearCache());
-  return {query,endpoint,toTurn,recommend,clearCache};
+  const recommend=async(state,base,signal)=>toTurn(await recommendRaw(state,base,signal));
+  return {query,endpoint,toTurn,recommend,recommendRaw,clearCache};
 })();

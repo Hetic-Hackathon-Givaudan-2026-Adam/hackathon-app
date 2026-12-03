@@ -2,9 +2,9 @@
 window.AtelierSensoryJourney = (() => {
   const M=window.AtelierSensoryModel;
   const sessions=new WeakMap();
-  const titles={3:['Racontez-moi','Décrivez-moi votre idée, même si elle est encore floue.'],4:['La saison','Si votre création était une saison, laquelle serait-elle ?'],5:['L’écoute','Écoutons quelques inspirations. Quels sons se rapprochent de l’univers que vous imaginez ?'],6:['Son caractère','Quel caractère imaginez-vous pour votre création ?'],7:['Le podium','Quelles expériences gourmandes vous inspirent le plus ?'],8:['Votre moment cocooning','Dans quels moments imaginez-vous votre création ?'],9:['Vos contraintes et votre projet','Précisons vos exigences et les informations utiles à votre projet.'],10:['Votre récapitulatif','Votre projet en une phrase : est-ce bien votre idée ?'],11:['La révélation','Voici les références d’inspiration à explorer.'],12:['Votre échantillon','Préparons votre demande d’échantillon.']};
+  const titles={3:['Racontez-moi','Décrivez-moi votre idée, même si elle est encore floue.'],4:['La saison','Si votre création était une saison, laquelle serait-elle ?'],5:['L’écoute','Écoutons quelques inspirations. Quels sons se rapprochent de l’univers que vous imaginez ?'],6:['Son caractère','Quel caractère imaginez-vous pour votre création ?'],7:['Le podium','Quelles expériences gourmandes vous inspirent le plus ?'],8:['Votre moment cocooning','Dans quels moments imaginez-vous votre création ?'],9:['Pour préparer la suite','Précisons votre projet, puis relisons votre brief.'],10:['La révélation','Votre recommandation, composée pour vous.'],11:['La suite','Préparons la suite de votre projet.'],12:['Merci','Merci !']};
   function node(tag,text,cls) { const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el; }
-  function catalogue(tag,text) { const el=node(tag,text);el.setAttribute('translate','no');return el; }
+  function catalogue(tag,text,cls) { const el=node(tag,text,cls);el.setAttribute('translate','no');return el; }
   function button(text,fn,cls='sensory-button') { const el=node('button',text,cls);el.type='button';el.addEventListener('click',fn);return el; }
   // options.page: first screen shown (4 when « Racontez-moi » comes from js/welcome.js),
   // with the story, file name and inspiration image told there
@@ -14,7 +14,7 @@ window.AtelierSensoryJourney = (() => {
     const state=session.state;const first=options.page||3;
     if(options.story!==undefined&&(options.story!==state.story||(options.fileName||'')!==state.fileName)){state.story=options.story;state.fileName=options.fileName||'';M.touch(state);}
     if(options.image!==undefined)session.image=options.image;
-    let page=first,controller=null,inspirationURL=session.image;
+    let page=first,controller=null,inspirationURL=session.image,reviewing=false;
     const oldEyebrow=screen.querySelector('.welcome-eyebrow')||root.querySelector('.welcome-eyebrow');
     const title=screen.querySelector('#domains-title')||screen.querySelector('[id$="domains-title"]')||root.querySelector('.welcome-domains-title');
     // The title class is shared with the existing domain/product selector.
@@ -25,11 +25,11 @@ window.AtelierSensoryJourney = (() => {
     const content=node('div',undefined,'sensory-content'),live=node('p','', 'sensory-status');live.setAttribute('role','status');
     const nav=node('nav',undefined,'sensory-nav');nav.setAttribute('aria-label','Navigation du questionnaire');
     // « ← Retour » sits at the top of every screen, where « ← Changer de produit » was
-    const back=button('← Retour',()=>{if(page===first){panel.remove();root.classList.remove('is-sensory');heading.innerHTML=savedTitle;if(oldEyebrow)oldEyebrow.textContent=savedEyebrow;root.querySelector('.welcome-progress')?.setAttribute('aria-valuenow','45');onBack();}else go(page-1);},'products-back sensory-back');
+    const back=button('← Retour',()=>{if(page===9&&reviewing){reviewing=false;render(true);}else if(page===first){clearInterval(waitTimer);panel.remove();root.classList.remove('is-sensory');heading.innerHTML=savedTitle;if(oldEyebrow)oldEyebrow.textContent=savedEyebrow;root.querySelector('.welcome-progress')?.setAttribute('aria-valuenow','45');onBack();}else go(page-1);},'products-back sensory-back');
     panel.append(back,content,live,nav); // the « Mon carnet » summary is no longer shown
-    const changed=()=>{M.touch(state);notebookText.textContent=window.AtelierI18n?.brief(M.summary(state))||M.summary(state);};
+    const changed=()=>{M.touch(state);notebookText.textContent=M.summary(state);};
     const say=text=>{live.textContent=text;};
-    function go(next) { stopSound();controller?.abort();controller=null;page=next;render(true); }
+    function go(next) { stopSound();clearInterval(waitTimer);controller?.abort();controller=null;page=next;render(true); }
     function input(label,value,onInput,{multiline=false,placeholder='',type='text'}={}) { const wrap=node('label',label,'sensory-field');const field=document.createElement(multiline?'textarea':'input');field.value=value;field.placeholder=placeholder;if(!multiline)field.type=type;if(multiline)field.rows=4;field.maxLength=12000;field.addEventListener('input',()=>{onInput(field.value);changed();});wrap.append(field);return wrap; }
     function help(title,text) { const d=node('details',undefined,'sensory-help');d.append(node('summary',title),node('p',text));return d; }
     function cards(items,selected,choose,{carousel=false}={}) { const grid=node('div',undefined,carousel?'sensory-cards sensory-carousel':'sensory-cards');items.forEach(item=>{const b=button('',()=>choose(item.id),'sensory-card');b.setAttribute('aria-pressed',String(selected.includes(item.id)));if(item.image){const img=node('img');img.src=item.image;img.alt='';img.loading='lazy';b.append(img);}b.append(node('strong',item.name),node('span',item.description));grid.append(b);});return grid; }
@@ -42,10 +42,10 @@ window.AtelierSensoryJourney = (() => {
       content.replaceChildren();nav.replaceChildren();say('');
       if(oldEyebrow)oldEyebrow.textContent=`Écran ${page} · ${titles[page][0]}`;
       heading.textContent=page===4 && options.guided ? M.guidedIntroduction(options.firstName) : titles[page][1];
-      const percent=Math.round(45+(page-3)*55/9);
+      const percent=Math.min(100,Math.round(45+(page-3)*55/8));back.hidden=page===12;root.classList.toggle('is-thanks',page===12);
       const progress=root.querySelector('.welcome-progress');progress?.setAttribute('aria-valuenow',String(percent));root.style.setProperty('--sensory-progress',`${percent}%`);
-      notebookText.textContent=window.AtelierI18n?.brief(M.summary(state))||M.summary(state);
-      if(page===3) storyScreen();if(page===4) seasonScreen();if(page===5)soundScreen();if(page===6)characterScreen();if(page===7)podiumScreen();if(page===8)momentScreen();if(page===9)businessScreen();if(page===10)reviewScreen();if(page===11)revealScreen();if(page===12)nextScreen();
+      notebookText.textContent=M.summary(state);
+      if(page===3) storyScreen();if(page===4) seasonScreen();if(page===5)soundScreen();if(page===6)characterScreen();if(page===7)podiumScreen();if(page===8)momentScreen();if(page===9)businessScreen();if(page===10)revealScreen();if(page===11)nextScreen();if(page===12)thanksScreen();
       if(page<9)nav.append(button('Continuer →',()=>go(page+1),'sensory-button sensory-primary')); // one action only: Continuer
       nav.hidden=!nav.children.length;
       if(!fresh){root.scrollTop=top;const carousel=content.querySelector('.sensory-carousel');if(carousel)carousel.scrollLeft=across;if(focused>=0)content.querySelectorAll('button,input')[focused]?.focus({preventScroll:true});return;}
@@ -76,90 +76,191 @@ window.AtelierSensoryJourney = (() => {
         item.append(pick,listen);grid.append(item);});
       content.append(grid,node('p','Enregistrements sonores · aucune lecture automatique.','sensory-note'));}
     function characterScreen(){content.append(node('p','Déplacez seulement les curseurs qui vous parlent. Un curseur non utilisé reste « À définir ».'));M.axes.forEach(a=>{const group=node('div',undefined,'sensory-axis'),label=node('label',`${a.left} — ${a.right}`),range=node('input');range.type='range';range.min='0';range.max='100';range.value=state.character[a.id]??50;range.setAttribute('aria-label',`${a.left} — ${a.right}`);range.setAttribute('aria-valuetext',state.character[a.id]===null?'À définir':`${range.value} sur 100`);const out=node('output',state.character[a.id]===null?'À définir':`${state.character[a.id]} / 100`);range.addEventListener('input',()=>{state.character[a.id]=Number(range.value);range.setAttribute('aria-valuetext',`${range.value} sur 100`);changed();out.textContent=`${range.value} / 100`;});label.append(range);group.append(label,out,help('Que signifie ce repère ?',a.help));content.append(group);});}
-    function podiumScreen(){content.append(node('p','Sélectionnez jusqu’à trois inspirations, dans votre ordre de préférence. Vous pouvez les déplacer ou utiliser les flèches.'));content.append(cards(M.foods,state.podium,id=>{if(!M.toggle(state,'podium',id,3))say('Trois inspirations au maximum.');else render();}));const list=node('ol',undefined,'sensory-ranking');let dragged=null;state.podium.forEach((id,i)=>{const li=node('li',`${i+1}. ${M.find(M.foods,id).name}`);li.draggable=true;li.addEventListener('dragstart',()=>dragged=id);li.addEventListener('dragover',e=>e.preventDefault());li.addEventListener('drop',e=>{e.preventDefault();if(!dragged||dragged===id)return;const from=state.podium.indexOf(dragged),to=state.podium.indexOf(id);state.podium.splice(from,1);state.podium.splice(to,0,dragged);changed();render();});const up=button('↑',()=>{M.move(state,id,-1);render();}),down=button('↓',()=>{M.move(state,id,1);render();});up.disabled=i===0;down.disabled=i===state.podium.length-1;up.setAttribute('aria-label','Monter '+M.find(M.foods,id).name);down.setAttribute('aria-label','Descendre '+M.find(M.foods,id).name);li.append(up,down);list.append(li);});content.append(list);}
+    function podiumScreen(){content.append(node('p','Sélectionnez jusqu’à trois inspirations, dans votre ordre de préférence. Vous pouvez les déplacer ou utiliser les flèches.'));const podium=cards(M.foods,state.podium,id=>{if(!M.toggle(state,'podium',id,3))say('Trois inspirations au maximum.');else render();});podium.classList.add('sensory-podium');content.append(podium);const list=node('ol',undefined,'sensory-ranking');let dragged=null;state.podium.forEach((id,i)=>{const li=node('li',`${i+1}. ${M.find(M.foods,id).name}`);li.draggable=true;li.addEventListener('dragstart',()=>dragged=id);li.addEventListener('dragover',e=>e.preventDefault());li.addEventListener('drop',e=>{e.preventDefault();if(!dragged||dragged===id)return;const from=state.podium.indexOf(dragged),to=state.podium.indexOf(id);state.podium.splice(from,1);state.podium.splice(to,0,dragged);changed();render();});const up=button('↑',()=>{M.move(state,id,-1);render();}),down=button('↓',()=>{M.move(state,id,1);render();});up.disabled=i===0;down.disabled=i===state.podium.length-1;up.setAttribute('aria-label','Monter '+M.find(M.foods,id).name);down.setAttribute('aria-label','Descendre '+M.find(M.foods,id).name);li.append(up,down);list.append(li);});content.append(list);}
     function momentScreen(){content.append(node('p','Choisissez jusqu’à deux moments. Faites défiler les scènes.'));content.append(cards(M.moments,state.moments,id=>{if(!M.toggle(state,'moments',id,2))say('Deux moments au maximum.');else render();},{carousel:true}));}
     function businessScreen(){
-        content.append(node('h3','Vos contraintes et exigences'),node('p','Indiquez vos souhaits : leur faisabilité sera vérifiée par un parfumeur.'));
-        const requirementOptions=['Naturel','Vegan','Biodégradable','Aucune exigence','À définir'];
-        const picked=state.requirements.split(' · ').filter(Boolean);
-        content.append(chips('Quels critères comptent pour votre projet ?',requirementOptions,picked,value=>{
-          let next=state.requirements.split(' · ').filter(Boolean);
-          if(value==='Aucune exigence' || value==='À définir')next=[value];
-          else{next=next.filter(x=>x!=='Aucune exigence'&&x!=='À définir');next=next.includes(value)?next.filter(x=>x!==value):next.concat(value);}
-          state.requirements=next.join(' · ');changed();render();
-        },true));
-        content.append(chips('À qui destinez-vous ce produit ? (deux choix maximum)',['18–30 ans','30–50 ans','50 ans et plus','Tout le monde','À définir'],state.business.target,value=>{const list=state.business.target;if(value==='À définir'){state.business.target=['À définir'];}else {const i=list.indexOf(value);if(i>=0)list.splice(i,1);else{if(list.filter(v=>v!=='À définir').length>=2){say('Deux publics au maximum.');return;}state.business.target=list.filter(v=>v!=='À définir').concat(value);}}changed();render();},true));
-        [['positioning','Quel positionnement ?',['Accessible','Milieu de gamme','Haut de gamme','À définir']],['market','Quel marché ?',['France','Europe','Autre marché','À définir']],['production','Quantité annuelle de produits finis ?',['Moins de 1 000 unités','1 000 à 5 000 unités','Plus de 5 000 unités','À définir']]].forEach(([key,label,values])=>content.append(chips(label,values,state.business[key],v=>{state.business[key]=v;changed();render();})));
-        content.append(input('Pays ou marché précis (facultatif)',state.business.market,v=>state.business.market=v),input('Lancement envisagé',state.business.launch,v=>state.business.launch=v,{placeholder:'Ex. : septembre 2027, ou à définir'}),input('Senteurs à éviter',state.exclusions,v=>state.exclusions=v,{placeholder:'Ex. : pas de vanille, aucune, ou à définir'}),input('Exigences et contraintes à faire vérifier',state.requirements,v=>state.requirements=v,{multiline:true,placeholder:'Budget, origine des ingrédients, support, contraintes de votre marque…'}));
-        content.append(node('p','Aucun goût n’est déduit de l’âge du public. Les quantités concernent le produit fini, pas la quantité de fragrance.','sensory-note'),button('Relire mon brief →',()=>go(10),'sensory-button sensory-primary'));
+      if(reviewing){briefScreen();return;}
+      content.append(node('h3','Vos contraintes et exigences'),node('p','Indiquez vos souhaits : leur faisabilité sera vérifiée par un parfumeur.'));
+      content.append(chips('Quels critères comptent pour votre projet ?',['Naturel','Vegan','Biodégradable','Aucune exigence','À définir'],state.requirements.split(' · ').filter(Boolean),value=>{
+        let next=state.requirements.split(' · ').filter(Boolean);
+        if(value==='Aucune exigence'||value==='À définir')next=[value];
+        else{next=next.filter(x=>x!=='Aucune exigence'&&x!=='À définir');next=next.includes(value)?next.filter(x=>x!==value):next.concat(value);}
+        state.requirements=next.join(' · ');changed();render();
+      },true));
+      content.append(chips('À qui destinez-vous ce produit ? (deux choix maximum)',['18–30 ans','30–50 ans','50 ans et plus','Tout le monde','À définir'],state.business.target,value=>{const list=state.business.target;if(value==='À définir'){state.business.target=['À définir'];}else {const i=list.indexOf(value);if(i>=0)list.splice(i,1);else{if(list.filter(v=>v!=='À définir').length>=2){say('Deux publics au maximum.');return;}state.business.target=list.filter(v=>v!=='À définir').concat(value);}}changed();render();},true));
+      [['positioning','Quel positionnement ?',['Accessible','Milieu de gamme','Haut de gamme','À définir']],['market','Quel marché ?',['France','Europe','Autre marché','À définir']],['production','Quantité annuelle de produits finis ?',['Moins de 1 000 unités','1 000 à 5 000 unités','Plus de 5 000 unités','À définir']]].forEach(([key,label,values])=>content.append(chips(label,values,state.business[key],v=>{state.business[key]=v;changed();render();})));
+      content.append(input('Pays ou marché précis (facultatif)',state.business.market,v=>state.business.market=v),input('Lancement envisagé',state.business.launch,v=>state.business.launch=v,{placeholder:'Ex. : septembre 2027, ou à définir'}),input('Senteurs à éviter',state.exclusions,v=>state.exclusions=v,{placeholder:'Ex. : pas de vanille, aucune, ou à définir'}),input('Exigences et contraintes à faire vérifier',state.requirements,v=>state.requirements=v,{multiline:true,placeholder:'Budget, origine des ingrédients, support, contraintes de votre marque…'}));
+      content.append(node('p','Aucun goût n’est déduit de l’âge du public. Les quantités concernent le produit fini, pas la quantité de fragrance.','sensory-note'),button('Voir mon brief →',()=>{reviewing=true;render(true);},'sensory-button sensory-primary'));
     }
-    function reviewScreen(){
-        content.append(node('h3',state.provisional?'Votre projet provisoire en une phrase':'Votre projet en une phrase'),node('p','Est-ce bien votre idée ? Vous pouvez modifier cette phrase avant de la confirmer. Les inspirations ne sont pas des ingrédients imposés.'));
-        M.prepareSentence(state);
-        const phrase=input('Votre phrase récapitulative',state.requestSentence,v=>{state.requestSentence=v;},{multiline:true});
-        const field=phrase.querySelector('textarea');field.rows=5;
-        const status=node('p','','sensory-note');status.setAttribute('role','status');
-        content.append(phrase,status);
-        const full=help('Voir le brief complet','');const recap=node('pre',window.AtelierI18n?.brief(M.summary(state))||M.summary(state),'sensory-recap');full.append(recap);content.append(full);
-        const confirm=button('Confirmer mon brief',()=>{try{M.confirm(state);go(11);retrieve();}catch(error){say(error.message);}},'sensory-button sensory-primary');
-        const update=()=>{const length=state.requestSentence.length;confirm.disabled=length>2000 || state.requestSentence.trim().length<3;status.textContent=length>2000?'Phrase trop longue : 2 000 caractères maximum.':`${length} / 2 000 caractères · Cette phrase sera envoyée telle quelle à l’API après confirmation.`;recap.textContent=window.AtelierI18n?.brief(M.summary(state))||M.summary(state);};
-        field.addEventListener('input',update);update();
-        content.append(button('Modifier mes réponses',()=>go(9)),confirm);
+    // screen 9, second part: the whole journey assembled in one sentence (what the
+    // recommendation engine reads); once the client validates it, the brief appears
+    function briefScreen(){
+      if(oldEyebrow)oldEyebrow.textContent='Écran 9 · Votre projet';
+      heading.textContent='Avons-nous bien compris votre projet ?';
+      // not rewritten by the client: follows the latest answers
+      if(!state.sentenceEdited&&state.sentence!==M.sentence(state))state.sentence=M.sentence(state);
+      const locked=M.approved(state);
+      content.append(node('p',locked?'Merci ! Voici le récapitulatif de votre parcours.':'Voici votre projet tel que nous l’avons compris, en quelques mots. S’il manque une nuance, ajustez le texte librement, puis validez.'));
+      const card=node('figure',undefined,'brief-sentence'+(locked?' is-locked':''));
+      const field=node('textarea','', 'brief-quote');field.value=state.sentence;field.rows=3;field.maxLength=2000;field.readOnly=locked;field.setAttribute('aria-label','Votre projet en quelques mots');
+      const grow=()=>{field.style.height='auto';field.style.height=field.scrollHeight+'px';};
+      const validate=button('Oui, c’est bien ça',()=>{if(field.value.trim().length<3){say('Écrivez au moins quelques mots.');field.focus();return;}state.sentence=field.value.trim();try{M.confirm(state);}catch(error){say(error.message);return;}render();say('C’est noté. Votre brief est prêt.');content.querySelector('.brief-recap')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});},'sensory-button sensory-primary');
+      field.addEventListener('input',()=>{state.sentence=field.value;state.sentenceEdited=true;M.touch(state);grow();validate.disabled=field.value.trim().length<3;});
+      const foot=node('figcaption',undefined,'brief-sentence-foot');foot.append(node('small','Votre projet, en quelques mots','brief-eyebrow'));
+      card.append(field,foot);content.append(card);requestAnimationFrame(grow);
+      const actions=node('div',undefined,'brief-actions');
+      if(locked)actions.append(button('Modifier le texte',()=>{M.touch(state);render();const f=content.querySelector('.brief-quote');f?.focus({preventScroll:true});f?.setSelectionRange(f.value.length,f.value.length);},'sensory-text-button'));
+      else{actions.append(validate);if(state.sentenceEdited)actions.append(button('Revenir au texte d’origine',()=>{state.sentenceEdited=false;state.sentence=M.sentence(state);M.touch(state);render();},'sensory-text-button'));}
+      content.append(actions);
+      if(!locked)return;
+      content.append(recap());
+      const cta=node('div',undefined,'brief-cta');
+      cta.append(button('Voir ma recommandation →',()=>{failed=null;go(10);},'sensory-button sensory-primary brief-go'),button('Modifier mes réponses',()=>{reviewing=false;render(true);},'sensory-text-button'));
+      content.append(cta);
     }
-    async function retrieve(){if(controller)return;if(!M.approved(state)){say('Confirmez votre brief avant la recherche.');return;}const active=new AbortController();controller=active;const revision=state.revision;const timer=setTimeout(()=>active.abort(),180000);const search=content.querySelector('[data-search]');if(search){search.disabled=true;search.textContent='Recherche en cours…';}say('Recherche dans le catalogue avec le modèle…');
-      try {
-        let turn;
-        const recommendationUrl=window.AtelierConfig?.recommendationUrl;
-        if(recommendationUrl) {
-          turn=await window.AtelierRecommendationAPI.recommend(state,recommendationUrl,active.signal);
-        } else {
-          const body=M.payload(state),base=window.AtelierConfig?.chatUrl||window.AtelierRuntime?.chatUrl;
-          if(!base)throw Error('Adresse du RAG non configurée.');
-          const response=await fetch(base.replace(/\/$/,'')+'/atelier/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:active.signal});
-          if(!response.ok)throw Error(`Le RAG a répondu ${response.status}.`);
-          turn=await response.json();
-        }
-        if(page!==11||revision!==state.revision)return;
-        const returned=Array.isArray(turn.blends)?turn.blends:[];
-        state.references=M.references(state,returned).slice(0,3);
-        state.recommendationWarning=turn.recommendationWarning||'';
-        render();
-        if(!state.references.length)say(returned.length?'Les références reçues contredisent des exclusions visibles dans leurs fiches : elles ont été écartées. Vous pouvez modifier le brief ou préparer un échange avec un expert.':turn.message||'Aucune référence reçue. Précisez votre direction ou préparez le brief pour un expert.');
-        else say(`${state.references.length} référence(s) reçue(s). ${returned.length>state.references.length?'Des fiches mentionnant une note exclue ont été écartées.':''}`);
-      }
-      catch(e){if(page===11&&controller===active)say(e.name==='AbortError'?'La recherche n’a pas abouti dans le délai prévu. Votre brief est conservé.':e.message);}finally{clearTimeout(timer);if(controller===active)controller=null;if(search?.isConnected){search.disabled=false;search.textContent='Rechercher les références';}}
+    // the brief: every answer of the journey, in order; unknown answers stay « À définir »
+    function recap(){
+      const box=node('section',undefined,'brief-recap'),head=node('header',undefined,'brief-recap-head');
+      head.append(node('small','Récapitulatif de votre parcours','brief-eyebrow'),node('h3','Votre brief'));
+      const list=node('dl',undefined,'brief-list');
+      const names=(items,ids)=>ids.map(id=>M.find(items,id)?.name).filter(Boolean).join(', ');
+      const row=(label,value,wide=false)=>{const item=node('div',undefined,'brief-item'+(wide?' is-wide':'')),text=typeof value==='string'?value.trim():value;item.append(node('dt',label));const dd=node('dd');if(text instanceof Node)dd.append(text);else{dd.textContent=text||'À définir';if(['Votre histoire','À éviter','Exigences à vérifier'].includes(label))dd.setAttribute('translate','no');if(!text)dd.className='is-unknown';}item.append(dd);list.append(item);};
+      const ctx=state.context;
+      row('Projet',[ctx.category,ctx.domain].filter(Boolean).join(' · '));
+      row('Votre histoire',state.story,true);
+      row('Saisons',names(M.seasons,state.seasons));
+      row('Évocations sonores',names(M.sounds,state.sounds));
+      const known=M.axes.filter(a=>state.character[a.id]!==null);
+      if(known.length){const scales=node('div',undefined,'brief-scales');known.forEach(a=>{const s=node('div',undefined,'brief-scale');const track=node('span',undefined,'brief-track');track.style.setProperty('--at',`${state.character[a.id]}%`);track.setAttribute('aria-label',`${a.left} — ${a.right} : ${state.character[a.id]} sur 100`);track.setAttribute('role','img');s.append(node('span',a.left),track,node('span',a.right));scales.append(s);});row('Caractère',scales,true);}
+      else row('Caractère','');
+      row('Podium gourmand',state.podium.map((id,i)=>`${i+1}. ${M.find(M.foods,id)?.name}`).join('   '));
+      row('Moments',names(M.moments,state.moments));
+      row('Public visé',state.business.target.join(', '));
+      row('Positionnement',state.business.positioning);
+      row('Marché',state.business.market);
+      row('Quantité annuelle',state.business.production);
+      row('Lancement envisagé',state.business.launch);
+      row('À éviter',state.exclusions);
+      row('Exigences à vérifier',state.requirements,true);
+      box.append(head,list,node('p','Les images et les sons sont des inspirations. Compatibilité, formulation et disponibilité restent à vérifier avec un parfumeur.','sensory-note'));
+      return box;
     }
-    function revealScreen(){content.append(node('p','Références d’inspiration du catalogue expérimental. Ce ne sont pas des assemblages Givaudan disponibles à la commande. Compatibilité, certifications et disponibilité restent à vérifier.'));
-      if(state.recommendationWarning)content.append(node('p',state.recommendationWarning,'sensory-note'));
-      if(!M.approved(state)){content.append(button('Revenir au brief',()=>go(10)));return;}
-      if(!state.references.length){const search=button('Rechercher les références',retrieve,'sensory-button sensory-primary');search.dataset.search='';content.append(search);}
-      state.references.forEach((ref,i)=>{const card=node('article',undefined,'sensory-reference');card.append(node('small',`${window.AtelierI18n?.t('Piste')||'Piste'} ${i+1} · ${ref.family||'À explorer'}`),catalogue('h3',ref.name||ref.id),node('p','Pourquoi cette piste ? '+(ref.partialMatch?'Correspondance partielle selon le moteur. ':'Le moteur la rapproche de votre direction. ')+'Comparez ses notes à votre brief ; leur adéquation reste à confirmer.'),node('small','Fiche du catalogue · langue d’origine'),catalogue('p',ref.description||'Description non fournie.'));['top','heart','base'].forEach((key,j)=>{if(ref[key]?.length)card.append(catalogue('p',`${window.AtelierI18n?.t(['Tête','Cœur','Fond'][j])||['Tête','Cœur','Fond'][j]} : ${Array.isArray(ref[key])?ref[key].join(', '):ref[key]}`));});const id=String(ref.id||i);card.append(button(state.selected.includes(id)?(window.AtelierI18n?.t('✓ Référence retenue')||'✓ Référence retenue'):(window.AtelierI18n?.t('Retenir cette inspiration')||'Retenir cette inspiration'),()=>{state.selected=state.selected.includes(id)?state.selected.filter(v=>v!==id):state.selected.concat(id);state.sampleStage=null;state.sampleReceipt=null;state.sampleSimulated=false;render();}));content.append(card);});
-      content.append(button('Modifier le brief',()=>go(10)),button(state.selected.length?'Préparer la suite →':'Continuer avec mon brief seulement →',()=>go(12),'sensory-button sensory-primary'));
+    // screen 10: the recommendation engine (POST /recommend through server.py) reads the validated sentence
+    let failed=null,waitTimer=null;
+    async function retrieve(){
+      if(controller)return;
+      const active=new AbortController();controller=active;failed=null;const revision=state.revision;
+      // a little longer than server.py (300 s), so its own message arrives first
+      const timer=setTimeout(()=>active.abort(),330000);
+      try{
+        const data=await window.AtelierRecommendationAPI.recommendRaw(state,new URL('/sensory',location.origin).href,active.signal);
+        if(revision!==state.revision)return;
+        const items=(Array.isArray(data.recommendations)?data.recommendations:[]).map((r,i)=>({id:String(r.name||i),name:String(r.name||`Piste ${i+1}`),description:r.description||'',family:r.family||'',character:r.character||[],seasons:r.seasons||[],times:r.times_of_day||[],top:r.top_notes||[],heart:r.heart_notes||[],base:r.base_notes||[]}));
+        const kept=M.references(state,items);
+        state.references=kept;state.recommendation={answer:String(data.answer||''),criteria:data.criteria||{},removed:items.length-kept.length};
+      }catch(e){if(controller===active)failed=e.name==='AbortError'?'Le moteur n’a pas répondu dans le délai prévu. Votre brief est conservé : vous pouvez réessayer.':e.message;}
+      finally{clearTimeout(timer);if(controller===active){controller=null;if(page===10)render(true);}}
     }
-    function sampleScreen(){
-      const draft=state.sampleDraft ||= {recipient:'',email:'',company:'',address:'',quantity:'',note:''};
-      const chosen=state.references.filter((ref,i)=>state.selected.includes(String(ref.id||i)));
-      content.append(node('h3','Votre demande d’échantillon'),node('p','Simulation : ces coordonnées restent dans cette page, aucune demande ne sera transmise. Formats, disponibilité et conditions restent à valider.','sensory-note'));
-      const recap=()=>{const dl=node('dl',undefined,'sensory-order-recap');[['Références d’inspiration',chosen.map(r=>r.name).join(', ')],['Destinataire',draft.recipient],['Email',draft.email],['Entreprise',draft.company||'À préciser'],['Adresse souhaitée',draft.address],['Quantité souhaitée',draft.quantity||'À définir avec un expert'],['Précisions',draft.note||'Aucune']].forEach(([k,v])=>dl.append(node('dt',k),node('dd',v)));return dl;};
-      if(state.sampleStage==='done'){
-        content.append(node('h3','Demande d’échantillon simulée'),node('p',`Référence de simulation : ${state.sampleReceipt.number}`),recap(),node('p','Aucune commande réelle passée. Aucun paiement, aucune expédition et aucun délai confirmés.'));
-        content.append(button('Modifier ma demande',()=>{state.sampleStage='form';render();}),button('Télécharger ma demande simulée',()=>{const text='DEMANDE SIMULÉE — aucun envoi\n'+state.sampleReceipt.number+'\n'+M.summary(state)+'\n\n'+Array.from(recap().children).map(el=>el.textContent).join('\n');const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=node('a');a.href=url;a.download='demande-echantillon-simulee.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));return;
-      }
-      if(state.sampleStage==='review'){
-        content.append(recap(),button('Modifier ma demande',()=>{state.sampleStage='form';render();}),button('Confirmer la demande — simulation',()=>{try{M.confirmSample(state,draft);state.sampleStage='done';render();}catch(e){say(e.message);}},'sensory-button sensory-primary'));return;
-      }
-      content.append(node('p','Inspirations retenues : '+chosen.map(r=>r.name).join(', ')));
-      const form=node('form',undefined,'sensory-sample-form');form.noValidate=true;
-      [['recipient','Destinataire *','text'],['email','Email de contact *','email'],['company','Entreprise','text'],['address','Adresse de réception souhaitée *','text'],['quantity','Quantité ou format souhaité (facultatif)','text'],['note','Précisions (facultatif)','text']].forEach(([key,label,type])=>{
-        const wrap=node('label',label,'sensory-field');const field=document.createElement(key==='address'||key==='note'?'textarea':'input');if(field.tagName==='INPUT')field.type=type;else field.rows=3;field.value=draft[key];field.maxLength=key==='address'||key==='note'?500:160;field.required=['recipient','email','address'].includes(key);field.addEventListener('input',()=>{draft[key]=field.value;});wrap.append(field);form.append(wrap);
+    const plain=text=>String(text||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+    // the engine's answer: an introduction, then « 1. **Name** : why »; each « why » goes on its card
+    function readAnswer(text){
+      const clean=t=>t.replace(/\*\*/g,'').replace(/\s+/g,' ').trim();
+      const parts=('\n'+text).split(/\n\s*\d+[.)]\s+/);const intro=clean(parts.shift()||'').replace(/\s*:$/,'.');const why={};
+      parts.forEach(part=>{const m=part.match(/^\*\*(.+?)\*\*\s*[:–-]?\s*([\s\S]*)$/);if(m)why[plain(m[1])]=clean(m[2]);});
+      return {intro:Object.keys(why).length?intro:clean(text),why};
+    }
+    // the client's first name (Supabase profile); none in the preview, nor the « Client » placeholder
+    const clientName=()=>{const n=window.AtelierSession?.get?.()?.firstName;return n&&n!=='Client'?n:'';};
+    function revealScreen(){
+      clearInterval(waitTimer);
+      if(!M.approved(state)){content.append(node('p','Validez d’abord votre projet à l’étape précédente.'),button('Revenir à mon brief',()=>{reviewing=true;go(9);},'sensory-button sensory-primary'));return;}
+      if(state.recommendation){results();return;}
+      if(failed&&!controller){content.append(node('p',failed,'reveal-error'));const a=node('div',undefined,'brief-actions');a.append(button('Réessayer',()=>{retrieve();render(true);},'sensory-button sensory-primary'),button('Modifier mon projet',()=>{reviewing=true;go(9);},'sensory-text-button'));content.append(a);return;}
+      if(!controller)retrieve();
+      heading.textContent=clientName()?`${clientName()}, votre sélection se prépare.`:'Votre sélection se prépare.';
+      const wait=node('div',undefined,'reveal-wait');wait.setAttribute('role','status');
+      const orb=node('div',undefined,'reveal-orb');orb.setAttribute('aria-hidden','true');orb.append(node('i'),node('i'),node('i'),node('b'));
+      const lines=['Nous relisons votre projet…','Nous retrouvons vos saisons, vos moments et votre caractère…','Nous parcourons le catalogue de parfums…','Nous comparons les notes de tête, de cœur et de fond…','Nous composons votre recommandation…'];
+      const line=node('p',lines[0],'reveal-wait-line'),clock=node('span','0 s','reveal-clock');
+      wait.append(orb,line,node('p','Cela peut prendre quelques minutes. Vous pouvez rester sur cette page.','reveal-wait-note'),clock);
+      const quote=node('blockquote',M.query(state),'reveal-quote');quote.setAttribute('translate','no');
+      content.append(wait,quote);
+      const started=Date.now();let n=0;
+      waitTimer=setInterval(()=>{if(!wait.isConnected){clearInterval(waitTimer);return;}const s=Math.round((Date.now()-started)/1000);clock.textContent=s<60?`${s} s`:`${Math.floor(s/60)} min ${String(s%60).padStart(2,'0')} s`;if(s>0&&s%7===0&&n<lines.length-1){line.classList.remove('is-in');void line.offsetWidth;line.textContent=lines[++n];line.classList.add('is-in');}},1000);
+    }
+    function results(){
+      const {answer,removed}=state.recommendation,told=readAnswer(answer);
+      heading.textContent=clientName()?`${clientName()}, voici les parfums qui vous ressemblent.`:'Voici les parfums qui vous ressemblent.';
+      if(!state.references.length){content.append(node('p',removed?'Les parfums proposés contenaient une senteur que vous souhaitez éviter : ils ont été écartés. Modifiez votre projet pour relancer la recherche.':'Aucun parfum n’a été proposé pour ce projet. Précisez-le, puis relancez la recherche.','reveal-error'));}
+      const grid=node('div',undefined,'reveal-cards');
+      state.references.forEach((ref,i)=>{
+        const card=node('article',undefined,'reveal-card'+(i===0?' is-first':''));card.style.setProperty('--i',i);
+        const id=ref.id,kept=state.selected.includes(id);if(kept)card.classList.add('is-kept');
+        const text=node('div',undefined,'reveal-card-text');
+        text.append(node('small',`N° ${String(i+1).padStart(2,'0')}${ref.family?' · '+ref.family:''}`,'reveal-card-eyebrow'),catalogue('h3',ref.name));
+        const why=told.why[plain(ref.name)];if(why){text.append(node('small','Pourquoi cette piste','reveal-label'),catalogue('p',why,'reveal-why'));}
+        else if(ref.description){const d=catalogue('p',ref.description,'reveal-why');d.lang='en';text.append(d);} // only when the engine gave no reason
+        const pyramid=node('dl',undefined,'reveal-pyramid');[['Tête',ref.top],['Cœur',ref.heart],['Fond',ref.base]].forEach(([label,notes])=>{if(!notes?.length)return;const tier=node('div',undefined,'reveal-tier');const dd=catalogue('dd',notes.join(' · '));dd.lang='en';tier.append(node('dt',label),dd);pyramid.append(tier);});
+        const keep=button(ordering===id?'Commande en cours…':'Commander un échantillon',()=>orderSample(ref),'reveal-keep');keep.disabled=Boolean(ordering);
+        const side=node('div',undefined,'reveal-card-side');side.append(pyramid,keep);
+        card.append(text,side);grid.append(card);
       });
-      const submit=button('Vérifier ma demande',()=>{},'sensory-button sensory-primary');submit.type='submit';form.append(submit);form.addEventListener('submit',e=>{e.preventDefault();const error=M.sampleError(state,draft);if(error){say(error);return;}state.sampleStage='review';render();});content.append(form);
+      content.append(grid);
+      if(removed&&state.references.length)content.append(node('p',`${removed} parfum${removed>1?'s ont été écartés car ils contenaient':' a été écarté car il contenait'} une senteur que vous souhaitez éviter.`,'sensory-note'));
+      content.append(node('p','Références d’inspiration issues du catalogue de notre moteur. Ce ne sont pas des créations Givaudan disponibles à la commande : un parfumeur confirmera les possibilités réelles.','sensory-note'));
+      const actions=node('div',undefined,'brief-cta');
+      actions.append(button('Modifier mon projet',()=>{reviewing=true;go(9);},'sensory-text-button'),button('Continuer sans commander →',()=>go(11),'sensory-text-button'));
+      content.append(actions);
     }
-    function nextScreen(){
-      if(state.sampleStage){sampleScreen();return;}
-      content.append(node('h3','Préparer votre échantillon'),node('p',state.selected.length?`${state.selected.length} référence(s) d’inspiration retenue(s). Un parfumeur devra vérifier les possibilités réelles.`:'Retenez une référence d’inspiration pour préparer une demande d’échantillon, ou échangez avec un expert.'));
-      const sample=button('Préparer ma demande d’échantillon',()=>{state.sampleStage='form';render();},'sensory-button sensory-primary');sample.disabled=!state.selected.length;
-      content.append(sample,button('Préparer un échange avec un expert',()=>say('Échange préparé en simulation. Aucun rendez-vous ni message n’a été envoyé.')));
+    // « Commander un échantillon »: the project and the sample order are saved like the chat's
+    // own sample request (js/creer-projet.js · persist): Supabase project, then « Mes commandes »
+    let ordering=null,order=null;
+    async function orderSample(ref){
+      if(ordering)return;
+      ordering=ref.id;render();say('Enregistrement de votre commande…');
+      try{
+        const Store=window.AtelierStore,O=window.AtelierOrders,Data=window.AtelierData;
+        if(!Store||!O||!Data)throw Error('La commande n’est possible que depuis votre espace client, une fois connecté.');
+        if(Data.ready&&!(await Data.ready))throw Error('Vos données n’ont pas pu être chargées. Rechargez la page, puis réessayez.');
+        const ctx=state.context,cap=t=>String(t||'').charAt(0).toUpperCase()+String(t||'').slice(1);
+        const number=O.nextNumber(),address=O.defaultAddress(),format='Échantillon 50 ml',expectedAt=O.addDays(O.TODAY,7);
+        const blend={id:'rag-'+plain(ref.name).replace(/[^a-z0-9]+/g,'-'),name:ref.name,family:ref.family,description:ref.description,top:ref.top.join(', '),heart:ref.heart.join(', '),base:ref.base.join(', ')};
+        const journey=JSON.parse(JSON.stringify(state));delete journey.references;
+        const saved=await Store.saveProject({
+          id:crypto.randomUUID(),conversation:[],lastTurn:null,
+          progressFields:{format,orderNumber:number,deliveryAddress:address,sensoryBrief:M.summary(state),sensoryJourney:journey},
+          step:'done',blends:[blend],favorite:null,expertNote:null,
+          name:`${ctx.category||'Projet'} — ${ref.name}`,product:ctx.category||ctx.product||null,status:'requested',
+          blend:{id:blend.id,name:ref.name,notes:[ref.top[0],ref.heart[0],ref.base[0]].filter(Boolean).map(cap).join(' · ')},
+          brief:{domain:ctx.domain||null,productCategory:ctx.category||null,product:ctx.category||null,target:state.business.target.join(', ')||null,
+            market:state.business.market||null,launch:state.business.launch||null,constraints:state.requirements||null,positioning:state.business.positioning||null},
+          format,orderNumber:number,address:`${address.company}, ${address.line}, ${address.city}`,contact:null,
+          source:{type:'sensory',sentence:M.query(state)}});
+        await O.add({number,type:'echantillon',reference:ref.name,category:ctx.category||'',quantity:'50 ml',orderedAt:O.TODAY,expectedAt,status:'preparation',
+          history:[{date:O.TODAY,label:'Commande confirmée'},{date:O.TODAY,label:'En préparation — formulation de l’échantillon'}],
+          address,projectId:saved.id,projectName:saved.name});
+        order={number,reference:ref.name,project:saved.name,expectedAt:O.frDate?O.frDate(expectedAt):expectedAt,address};
+        ordering=null;go(12);
+      }catch(e){ordering=null;if(page===10){render();say(e.message||'La commande n’a pas pu être enregistrée. Réessayez.');}}
+    }
+    // screen 12: Nota in the middle thanks the client; the project is in « Mes projets », the order in « Mes commandes »
+    function thanksScreen(){
+      if(!order){go(10);return;}
+      const name=clientName();
+      heading.textContent=name?`Merci ${name} !`:'Merci !';
+      const stage=node('div',undefined,'thanks');
+      const mascot=root.querySelector('.nota')?.cloneNode(true);
+      if(mascot){mascot.classList.add('thanks-nota');mascot.removeAttribute('id');mascot.querySelector('.nota-bubble')?.remove();const bubble=node('p','Merci !','thanks-bubble');mascot.append(bubble);stage.append(mascot);}
+      stage.append(node('p',`Votre échantillon de ${order.reference} est commandé.`,'thanks-title'),
+        node('p',`Commande ${order.number} · livraison prévue le ${order.expectedAt} chez ${order.address.company}, ${order.address.line}, ${order.address.city}.`,'thanks-line'),
+        node('p',`Votre projet « ${order.project} » est enregistré : retrouvez-le dans Mes projets, et le suivi de votre commande dans Mes commandes.`,'thanks-line'));
+      const links=node('div',undefined,'thanks-links');
+      const link=(text,href,cls)=>{const a=node('a',text,cls);a.href=href;return a;};
+      links.append(link('Voir ma commande','commandes','sensory-button sensory-primary'),link('Voir mes projets','mes-projets','sensory-button'),link('Créer un nouveau projet','creer-projet','sensory-text-button'));
+      stage.append(links);content.append(stage);
+    }
+    function nextScreen(){content.append(node('h3','Votre projet reste une simulation'),node('p',state.selected.length?`${state.selected.length} référence(s) d’inspiration retenue(s). Un parfumeur devra vérifier les possibilités réelles.`:'Vous pouvez préparer une prise de contact même sans référence retenue.'));
+      content.append(button('Simuler une demande d’échantillon',()=>{state.sampleSimulated=true;say('Simulation terminée : aucune demande transmise, aucun échantillon commandé.');}),button('Préparer un échange avec un expert',()=>say('Échange préparé en simulation. Aucun rendez-vous ni message n’a été envoyé.')));
       content.append(button('Télécharger mon brief',()=>{const blob=new Blob([M.summary(state)+'\n\nRéférences retenues : '+state.selected.join(', ')+'\nSIMULATION — aucune demande envoyée.'],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download='mon-brief-echanti.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
       if(state.selected.length){content.append(node('h3','Après un essai · retour facultatif'),node('p','Ne notez une référence que si vous l’avez réellement évaluée. Ces notes restent dans ce navigateur.'));state.references.filter((r,i)=>state.selected.includes(String(r.id||i))).forEach((r,i)=>{const id=String(r.id||i),group=node('fieldset',undefined,'sensory-options');group.append(node('legend',r.name));for(let n=1;n<=5;n++){const b=button(`${n}/5`,()=>{state.ratings[id]=n;render();},'sensory-chip');b.setAttribute('aria-pressed',String(state.ratings[id]===n));group.append(b);}content.append(group);});const f=M.feedback(state);content.append(node('p',`${f.count} évaluation(s) · Au moins une note ≥ 4/5 : ${f.atLeastOneGood?'oui':'pas encore'}`));}
       content.append(button('Poursuivre la discussion avec Nota',()=>{if(inspirationURL)URL.revokeObjectURL(inspirationURL);onFinish({message:'Votre brief a été préparé. Que souhaitez-vous approfondir ?',step:'ambiance',sideQuestion:true,localOnly:true,userLabel:M.summary(state),projectUpdates:{domain:context.domain,productCategory:context.category,product:context.product,projectStage:context.projectStage,projectStageKey:context.projectStageKey,sensoryBrief:M.summary(state),sensoryJourney:JSON.parse(JSON.stringify(state))}});},'sensory-button sensory-primary'));

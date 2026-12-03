@@ -13,6 +13,9 @@
     if(Object.hasOwn(dictionary,value))return dictionary[value];
     if(upper.has(value))return upper.get(value);
     let m;
+    if((m=value.match(/^(.+), votre sélection se prépare\.$/)))return `${m[1]}, your selection is being prepared.`;
+    if((m=value.match(/^(.+), voici les parfums qui vous ressemblent\.$/)))return `${m[1]}, here are the fragrances selected for your project.`;
+    if((m=value.match(/^Merci (.+) !$/)))return `Thank you ${m[1]}!`;
     if(value.includes(' · ')&&value.split(' · ').every(part=>dictionary[part]||upper.has(part)))return value.split(' · ').map(part=>t(part,lang)).join(' · ');
     if((m=value.match(/^Écran (\d+) · (.+)$/)))return `Screen ${m[1]} · ${t(m[2],lang)}`;
     if((m=value.match(/^Merci(, .+?)?, je garde votre idée en tête\. Explorons maintenant l’univers que vous imaginez\.$/)))return `Thank you${m[1]||''}, I’ll keep your idea in mind. Let’s explore the world you imagine.`;

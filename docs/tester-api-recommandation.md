@@ -2,7 +2,7 @@
 
 Le contrat fourni est celui de « Givaudan AI API », version 1.0.0. Il expose `GET /`, `GET /health` et `POST /recommend`. Il ne contient pas d’adresse de serveur ni de schéma d’authentification. Un fichier OpenAPI décrit une API : il ne lance pas son serveur.
 
-À la relecture du brief (écran 10), le client dispose du champ modifiable « Votre phrase récapitulative ». La phrase préparée reprend le produit, son idée, les saisons, la présence et le caractère explicitement choisis, les occasions, les exclusions et les exigences connues. Les sons et le podium sont identifiés comme des inspirations à interpréter ; les images ne sont pas automatiquement converties en ingrédients. Le contexte commercial reste dans « Voir le brief complet ». Après confirmation, `query` contient exactement le texte relu, sans ajout caché, et la recherche démarre automatiquement à l’écran 11. Toute modification du projet invalide la confirmation et actualise la phrase à relire. La limite est de 2 000 caractères ; aucun texte n’est tronqué automatiquement.
+Dans le parcours sensoriel, l’écran 9 « Avons-nous bien compris votre projet ? » assemble tout le parcours en un texte (produit, idée, saisons, caractère, sons, podium, occasions, cible, exclusions, exigences). Le client le valide ou le modifie, puis voit le récapitulatif et clique sur **Voir ma recommandation**. L’écran 10 envoie exactement ce texte validé (2 000 caractères maximum) et affiche les trois parfums proposés, avec leur pyramide olfactive. **Commander un échantillon** enregistre le projet (Mes projets) et la commande (Mes commandes), puis affiche l’écran de remerciement.
 
 ## Tester dans Postman
 
@@ -23,26 +23,30 @@ La réponse attendue contient `recommendations`, `criteria`, `invalid_criteria`,
 
 ## Brancher le site
 
-Depuis PowerShell, dans `C:\xampp\htdocs\hackathon-app\atelier-site`, arrêter le serveur du site avec Ctrl+C dans sa console, puis définir l’URL réelle et relancer **dans cette même console**, afin de conserver les autres variables déjà configurées :
+Le navigateur appelle `POST /sensory/recommend` sur le serveur du site (`server.py`), qui transmet uniquement `{"query": …, "top_k": 3}` à `POST /recommend`. Aucun cookie ni jeton utilisateur n’est transmis, et ce relais évite le blocage CORS. La destination est fixée par la variable `ATELIER_RECOMMEND_API_URL` (par défaut, l’adresse ngrok de l’équipe ; en local : `http://127.0.0.1:8000`), jamais par le navigateur.
 
 ```powershell
-$env:ATELIER_RECOMMENDATION_API_URL="https://wispy-ripcord-overblown.ngrok-free.dev"
-& "C:\xampp\htdocs\RAG\.venv\Scripts\python.exe" server.py
+$env:ATELIER_RECOMMEND_API_URL="https://wispy-ripcord-overblown.ngrok-free.dev"
+python server.py
 ```
 
-Ouvrir http://127.0.0.1:5500/creer-projet, préparer et confirmer le brief, puis cliquer sur **Rechercher les références** à l’écran 11. L’adaptateur envoie le brief confirmé à `/recommend` et adapte les champs de la réponse aux cartes existantes. Les demandes d’échantillons restent simulées. Une URL vide conserve le moteur `/atelier/chat` actuel.
-
-Le navigateur appelle désormais `/recommendation-api/recommend` sur le serveur du site, qui transmet uniquement le JSON validé à l’URL configurée. Aucun cookie ni jeton utilisateur n’est transmis. Ce relais évite le blocage CORS observé sur le serveur distant, sans changer ses permissions. La destination est fixée par la variable du serveur, jamais par un champ envoyé par le navigateur. `/recommendation-api/health` permet de vérifier la disponibilité de ce même serveur. Le délai de recherche est limité à 165 secondes côté relais et 180 secondes côté navigateur.
-
-## Contraintes et échantillon
-
-L’écran 9 propose les souhaits Naturel, Vegan et Biodégradable, ainsi que Aucune exigence ou À définir, avant le récapitulatif. Ils restent des exigences à vérifier, pas des certifications des références proposées.
-
-À l’écran 11, retenir au moins une inspiration permet de préparer une demande à l’écran 12 : destinataire, email, entreprise, adresse souhaitée, quantité facultative et précisions. Le client relit le récapitulatif avant « Confirmer la demande — simulation ». Un reçu `SIM-…` est alors affiché et téléchargeable. Les données restent en mémoire dans la page : aucun appel de commande, paiement ou expédition, aucune persistance des coordonnées. La présente API ne fournit aucune route de commande réelle. Une modification du brief invalide le reçu simulé ; un changement des inspirations impose de relire la demande.
+Le délai est de 300 secondes côté relais et 330 secondes côté navigateur. Le moteur (Ollama sur CPU) met souvent 1 à 2 minutes, et ngrok coupe les requêtes au-delà de 5 minutes.
 
 ## Périmètre et état
 
 - Cette API recommande des parfums ; le contrat ne décrit aucune route de discussion, d’import de brief ou de commande. Le parcours et la conversation existants ne sont pas remplacés par `/recommend`.
-- L’adaptateur respecte la limite de 2000 caractères, signale les critères non reconnus et les erreurs de structure, sans fabriquer de références.
-- Le 3 décembre, le lien ngrok fourni a répondu à `/health` (1 479 références) et `/recommend` dans Postman (environ 141 secondes). La fraise figure dans les critères non reconnus ; le texte `answer` a inventé des notes absentes des fiches. Le site affiche donc les fiches structurées et un avertissement sur les critères non reconnus, sans reprendre ce texte généré.
+- Le site respecte la limite de 2 000 caractères et n’invente aucune référence : en cas d’erreur, il propose de réessayer.
+- Le 3 décembre, le lien ngrok fourni a répondu à `/health` (1 479 références) et à `/recommend` (environ 141 secondes). Les cartes affichent les fiches structurées (famille, notes de tête, de cœur et de fond). Le texte « Pourquoi cette piste » vient du champ `answer`, généré par le modèle ; à défaut, la description de la fiche est affichée.
 - Les tests automatiques du relais utilisent un serveur de test. L’adresse ngrok peut changer ou cesser de fonctionner si l’API distante est arrêtée ; sa disponibilité ne dépend pas du site.
+
+
+## Cache du site
+
+Le module `atelier-site/js/recommendation-api.js` est conservé et raccordé à
+`/sensory/recommend` dans le nouveau parcours. Il conserve les réponses valides
+30 minutes en mémoire dans l'onglet (20 entrées maximum), et regroupe les appels
+identiques simultanés. Il ne conserve ni les erreurs ni les réponses incomplètes.
+Le compte, la phrase et l'adresse du relais séparent les résultats ; une
+ déconnexion ou un changement de compte vide le cache. Aucun brief n'est stocké
+par ce cache dans `localStorage`. Recharger la page le vide. La première recherche
+et les recherches entre plusieurs ordinateurs dépendent toujours du moteur distant.

@@ -36,31 +36,11 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_GET(self):
-        if urlsplit(self.path).path == "/recommendation-api/health":
-            return self.proxy_recommendation("/health")
         if urlsplit(self.path).path == "/rag-test/health":
             return self.proxy_rag("/health")
         self.serve_asset()
 
     def do_POST(self):
-        if urlsplit(self.path).path == "/recommendation-api/recommend":
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 16000:
-                    return self.send_json(413, {"detail": "Brief trop volumineux ou vide."})
-                body = json.loads(self.rfile.read(length))
-                if not isinstance(body, dict) or set(body) - {"query", "top_k", "semantic_weight"}:
-                    raise ValueError()
-                if not isinstance(body.get("query"), str) or not 3 <= len(body["query"].strip()) <= 2000:
-                    raise ValueError()
-                if type(body.get("top_k", 3)) is not int or not 1 <= body.get("top_k", 3) <= 20:
-                    raise ValueError()
-                weight = body.get("semantic_weight", 0.4)
-                if type(weight) not in (int, float) or not 0 <= weight <= 1:
-                    raise ValueError()
-            except (ValueError, UnicodeError):
-                return self.send_json(422, {"detail": "Vérifiez la phrase et les paramètres de recherche."})
-            return self.proxy_recommendation("/recommend", json.dumps(body).encode())
         if urlsplit(self.path).path == "/sensory/brief":
             from sensory_brief import extract
             try:
@@ -71,6 +51,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, {"text": text})
             except (ValueError, UnicodeError) as error:
                 return self.send_json(422, {"detail": str(error)})
+        if urlsplit(self.path).path == "/sensory/recommend":
+            return self.recommend()
         if urlsplit(self.path).path == "/rag-test/import":
             if not self.rag_enabled():
                 return self.send_json(404, {"detail": "Le RAG personnel est désactivé sur ce serveur."})
@@ -141,25 +123,38 @@ class Handler(SimpleHTTPRequestHandler):
         except (URLError, OSError, ValueError):
             return self.send_json(503, {"detail": "Le RAG local ne répond pas. Vérifiez le serveur sur le port 8004, puis réessayez."})
 
-    def proxy_recommendation(self, route, body=None):
-        base = os.getenv("ATELIER_RECOMMENDATION_API_URL", "").rstrip("/")
-        if not base:
-            return self.send_json(503, {"detail": "L’API de recommandations n’est pas configurée."})
-        target = urlsplit(base)
-        if target.scheme not in {"http", "https"} or not target.hostname or target.username or target.password or target.query or target.fragment:
-            return self.send_json(503, {"detail": "L’adresse du serveur de recommandations est incorrecte."})
-        if base.endswith("/recommend"):
-            base = base[:-len("/recommend")]
+    # the recommendation engine (POST /recommend of the Givaudan AI API): only the client's
+    # validated sentence is forwarded, never a Supabase token, cookie or identity
+    def recommend(self):
         try:
-            # Fixed server-side destination. Never forward cookies, identity or auth headers.
-            request = Request(base + route, data=body, headers={"Content-Type": "application/json", "ngrok-skip-browser-warning": "true"})
-            with urlopen(request, timeout=165 if body else 10) as response:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 12000:
+                raise ValueError()
+            body = json.loads(self.rfile.read(length))
+            query = body.get("query") if isinstance(body, dict) else None
+            if not isinstance(query, str) or not 3 <= len(query.strip()) <= 2000:
+                raise ValueError()
+        except (ValueError, UnicodeError):
+            return self.send_json(422, {"detail": "La phrase doit contenir de 3 à 2 000 caractères."})
+        base = os.getenv("ATELIER_RECOMMEND_API_URL", "https://wispy-ripcord-overblown.ngrok-free.dev").rstrip("/")
+        target = urlsplit(base)
+        local = target.scheme == "http" and target.hostname in {"127.0.0.1", "localhost"}
+        if not (target.scheme == "https" or local) or target.username or target.password or target.query or target.fragment:
+            return self.send_json(503, {"detail": "L’adresse du moteur de recommandation n’est pas valide."})
+        data = json.dumps({"query": query.strip(), "top_k": 3}, ensure_ascii=False).encode()
+        try:
+            request = Request(base + "/recommend", data=data, headers={
+                "Content-Type": "application/json; charset=utf-8", "Accept": "application/json",
+                "ngrok-skip-browser-warning": "1", "User-Agent": "atelier-local"})
+            with urlopen(request, timeout=300) as response:
                 result = json.load(response)
             return self.send_json(200, result)
         except HTTPError as error:
-            return self.send_json(error.code, {"detail": "Le serveur de recommandations a refusé la demande."})
+            return self.send_json(502, {"detail": f"Le moteur de recommandation a répondu {error.code}. Réessayez dans un instant."})
+        except TimeoutError:
+            return self.send_json(504, {"detail": "Le moteur de recommandation n’a pas répondu à temps. Réessayez dans un instant."})
         except (URLError, OSError, ValueError):
-            return self.send_json(503, {"detail": "L’API de recommandations ne répond pas. Vérifiez le serveur et le tunnel ngrok."})
+            return self.send_json(503, {"detail": "Le moteur de recommandation ne répond pas. Vérifiez qu’il est bien lancé, puis réessayez."})
 
     def rag_enabled(self):
         return os.getenv("ATELIER_RAG_TEST_MODE") == "1" or os.getenv("ATELIER_PERSONAL_RAG_MODE") == "1"
@@ -180,7 +175,6 @@ class Handler(SimpleHTTPRequestHandler):
                 "supabaseKey": key,
                 "apiUrl": os.getenv("ATELIER_API_URL", "http://127.0.0.1:8001"),
                 "chatUrl": os.getenv("ATELIER_CHAT_URL", "http://127.0.0.1:8000"),
-                "recommendationUrl": "/recommendation-api" if os.getenv("ATELIER_RECOMMENDATION_API_URL") else "",
                 "personalRagEnabled": os.getenv("ATELIER_PERSONAL_RAG_MODE", "0") == "1",
                 "christelleRagEnabled": os.getenv("ATELIER_CHRISTELLE_RAG_MODE", "0") == "1",
             }) + ";").encode()
