@@ -662,6 +662,54 @@ body.has-welcome .composer { visibility: hidden; }
 .product-choice:focus-visible,
 .products-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
+/* Project maturity follows the five fine-fragrance product choices. */
+.welcome.is-domains.is-products.is-project-stage { --domains-width: 760px; }
+.welcome.is-products .welcome-progress span { width: 30%; }
+.welcome.is-project-stage .welcome-progress span { width: 45%; }
+.welcome-products[hidden] { display: none; }
+.welcome-project-stage { text-align: left; }
+.project-stage-intro,
+.project-stage-note {
+  font: 400 .9rem/1.5 var(--font-body);
+  color: var(--muted);
+}
+.project-stage-intro { margin: 4px 0 20px; }
+.project-stage-note { margin: 18px 0 0; font-size: .8rem; }
+.project-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.project-stage-grid li:last-child { grid-column: 1 / -1; }
+.project-stage-choice {
+  min-height: 104px;
+  justify-content: flex-start;
+  padding: 18px;
+  gap: 14px;
+  border: 1px solid rgba(255,255,255,.9);
+  border-radius: 20px;
+  background: linear-gradient(112deg, #fff8f8, #faf2ef);
+  box-shadow: 0 8px 20px rgba(98,53,47,.09);
+}
+.project-stage-choice::after { margin-left: auto; }
+.project-stage-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #fae5ee;
+  color: var(--accent);
+}
+.project-stage-icon svg { width: 23px; height: 23px; }
+.project-stage-copy { display: grid; min-width: 0; gap: 6px; }
+.project-stage-copy strong { font: 400 clamp(1.05rem, 1.5vw, 1.2rem)/1.2 var(--font-display); }
+.project-stage-copy > span { font: 400 .8rem/1.4 var(--font-body); color: var(--muted); }
+
 /* touch screens: no hover, the description is always shown */
 @media (hover: none) {
   .domain-desc { max-height: 3em; margin-top: 4px; opacity: 1; }
@@ -678,6 +726,11 @@ body.has-welcome .composer { visibility: hidden; }
   .welcome.is-domains { --domains-rail: 64px; --domains-offset: 16px; }
   .domains-grid { grid-template-columns: minmax(0, 1fr); }
   .products-grid { grid-template-columns: minmax(0, 1fr); }
+  .project-stage-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .project-stage-choice { min-height: 94px; padding: 14px 12px; gap: 10px; }
+  .project-stage-icon { width: 34px; height: 34px; }
+  .project-stage-icon svg { width: 20px; height: 20px; }
+  .project-stage-choice::after { width: 22px; height: 22px; }
   .product-choice { min-height: 49px; }
   .product-choice--illustrated {
     min-height: 80px;

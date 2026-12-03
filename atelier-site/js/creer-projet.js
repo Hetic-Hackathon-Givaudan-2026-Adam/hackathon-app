@@ -1004,6 +1004,8 @@
         aiBrief: state.aiBrief, aiBriefVersion: state.aiBriefVersion, aiConfirmedVersion: state.aiConfirmedVersion,
         aiAsked: state.aiAsked, aiPistes: state.aiPistes, aiFamily: state.aiFamily,
         discoveryQuestion: state.discoveryQuestion,
+        projectStage: state.projectStage || null, projectStageKey: state.projectStageKey || null,
+        sensoryBrief: state.sensoryBrief || null, sensoryJourney: state.sensoryJourney || null,
       },
       step: state.step,
       created: state.created || undefined,
@@ -1757,9 +1759,10 @@
     if (!window.NotaWelcome) { runTurn(null); return; }
     window.NotaWelcome.show((key, label, turn) => {
       lastVia = "text";
-      postUser(label);
+      const answer = turn.userLabel || label;
+      postUser(answer);
       // The welcome turn is local so either chat API can handle the next message.
-      runTurn({ type: "action", action: "choose_domain", values: [key], text: label }, turn);
+      runTurn({ type: "action", action: "choose_domain", values: [key], text: answer }, turn);
     }, () => runTurn(null));
   }
 

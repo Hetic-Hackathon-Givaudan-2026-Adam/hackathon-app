@@ -147,6 +147,91 @@
     return DOMAINS.find((domain) => domain.key === key)?.label;
   }
 
+  const PROJECT_STAGES = [
+    {key:"idea", label:"J’ai une idée à explorer", description:"Une envie, une inspiration… tout peut encore se dessiner.",
+      icon:'<path d="M9 18h6M10 21h4M8 13a6 6 0 1 1 8 0c-1 .9-1 1.8-1 2.5H9c0-.7 0-1.6-1-2.5Z"/>',
+      prompt:"Une idée encore floue suffit pour commencer. Racontez-moi le parfum que vous imaginez, avec vos propres mots."},
+    {key:"concept", label:"Mon concept est bien défini", description:"Vous avez une direction et souhaitez lui donner forme.",
+      icon:'<path d="M14 3H6v18h12V7l-4-4ZM14 3v5h5M9 12h6M9 16h6"/>',
+      prompt:"Nous pouvons partir de votre concept. Décrivez-le ou collez votre brief dans la conversation ; nous préciserons les points utiles ensemble."},
+    {key:"testing", label:"Je teste déjà des pistes", description:"Vous souhaitez affiner ou comparer vos premiers essais.",
+      icon:'<path d="M9 3h6M10 3v7L5 19a1.4 1.4 0 0 0 1.3 2h11.4a1.4 1.4 0 0 0 1.3-2l-5-9V3M8 15h8"/>',
+      prompt:"Parlons de vos premiers essais. Décrivez les pistes déjà testées et ce que vous souhaitez conserver ou faire évoluer."},
+    {key:"launch", label:"Je prépare le lancement", description:"Votre projet avance : préparons les prochaines étapes.",
+      icon:'<path d="m14 4 6-1-1 6-8 8-4-4 7-9ZM7 13l-3 1-1 5 5-1M11 17l-1 4M7 9 3 10"/><circle cx="16" cy="7" r="1"/>',
+      prompt:"Vous préparez le lancement. Racontez-moi votre concept et les éléments déjà définis ; nous aborderons ensuite le marché, les quantités et le calendrier."},
+    {key:"evolution", label:"Je fais évoluer un produit existant", description:"Vous souhaitez renouveler une création déjà en place.",
+      icon:'<path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/>',
+      prompt:"Partons de l’existant. Décrivez votre produit actuel et les changements que vous aimeriez apporter à sa fragrance."},
+  ];
+
+  function showProjectStage(root, screen, products, previousButton, domain, category, product, onChoose) {
+    const title = screen.querySelector(".domains-title");
+    const eyebrow = screen.querySelector(".welcome-eyebrow");
+    const previousTitle = Array.from(title.childNodes, node => node.cloneNode(true));
+    const previousEyebrow = eyebrow.textContent;
+    const panel = document.createElement("section");
+    panel.className = "welcome-project-stage";
+    panel.setAttribute("aria-labelledby", title.id);
+    panel.innerHTML = `
+      <button type="button" class="products-back">← Changer de type de parfum</button>
+      <p class="project-stage-intro">Quelques repères pour adapter la suite à vos besoins.</p>
+      <ul class="project-stage-grid" role="list"></ul>
+      <p class="project-stage-note">Votre choix nous guide. Votre idée peut encore évoluer.</p>`;
+    const back = panel.querySelector(".products-back");
+    back.addEventListener("click", () => {
+      panel.remove();
+      products.hidden = false;
+      root.classList.remove("is-project-stage");
+      root.classList.toggle("is-illustrated-products", domain.products.some(([, , , artwork]) => artwork));
+      root.querySelector(".welcome-progress").setAttribute("aria-valuenow", "30");
+      title.replaceChildren(...previousTitle.map(node => node.cloneNode(true)));
+      eyebrow.textContent = previousEyebrow;
+      root.scrollTop = 0;
+      previousButton.focus({preventScroll:true});
+    });
+    const grid = panel.querySelector(".project-stage-grid");
+    PROJECT_STAGES.forEach(stage => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "product-choice project-stage-choice";
+      button.innerHTML = `<span class="project-stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${stage.icon}</svg></span>
+        <span class="project-stage-copy"><strong>${stage.label}</strong><span>${stage.description}</span></span>`;
+      button.addEventListener("click", () => {
+          if (window.AtelierSensoryJourney) {
+            panel.hidden = true;
+            AtelierSensoryJourney.start(root, screen, {
+              domain:domain.label, domainKey:domain.key, category, product,
+              projectStage:stage.label, projectStageKey:stage.key,
+            }, () => { panel.hidden = false; }, turn => hide(() => onChoose(domain.key, category, turn)));
+            return;
+          }
+        panel.querySelectorAll("button").forEach(control => { control.disabled = true; });
+        hide(() => onChoose(domain.key, category, {
+          message:stage.prompt,
+          step:product ? "ambiance" : "product",
+          sideQuestion:true,
+          localOnly:Boolean(window.AtelierConfig?.christelleRagEnabled || window.AtelierConfig?.personalRagEnabled),
+          userLabel:`${category} · ${stage.label}`,
+          placeholder:"Racontez-moi votre idée…",
+          projectUpdates:{domain:domain.label,productCategory:category,projectStage:stage.label,projectStageKey:stage.key,...(product ? {product} : {})},
+        }));
+      });
+      item.append(button);
+      grid.append(item);
+    });
+    products.hidden = true;
+    screen.append(panel);
+    root.classList.remove("is-illustrated-products");
+    root.classList.add("is-project-stage");
+    root.querySelector(".welcome-progress").setAttribute("aria-valuenow", "45");
+    eyebrow.textContent = category;
+    title.innerHTML = "Où en êtes-vous dans <em>votre projet</em>&nbsp;?";
+    root.scrollTop = 0;
+    title.focus({preventScroll:true});
+  }
+
   function showDomains(onChoose) {
     const root = el;
     root.classList.add("is-domains");
@@ -238,7 +323,12 @@
       name.className = "product-choice-label";
       name.textContent = category;
       button.append(name);
-      button.addEventListener("click", () => hide(() => onChoose(domain.key, category, {
+      button.addEventListener("click", () => {
+        if (domain.key === "fine") {
+          showProjectStage(root, screen, products, button, domain, category, product, onChoose);
+          return;
+        }
+        hide(() => onChoose(domain.key, category, {
         message: question || domain.prompt,
         step: product ? "ambiance" : "product",
         placeholder: "Décrivez votre idée avec vos mots…",
@@ -247,7 +337,8 @@
           productCategory: category,
           ...(product ? { product } : {}),
         },
-      })));
+        }));
+      });
       item.append(button);
       grid.append(item);
     });
