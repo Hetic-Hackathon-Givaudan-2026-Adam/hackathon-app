@@ -32,7 +32,7 @@ window.AtelierRecommendationAPI = (() => {
       recommendationWarning:invalid.length?'Critères non reconnus par l’API : '+invalid.join(' ; ')+'. Leur respect reste à vérifier.':''};
   }
 
-  async function recommend(state,base,signal) {
+  async function request(state,base,signal) {
     const url=endpoint(base);
     const headers={'Content-Type':'application/json'};
     if(/(^|\.)ngrok(-free)?\.(app|dev|io)$/.test(new URL(url).hostname))headers['ngrok-skip-browser-warning']='true';
@@ -45,5 +45,61 @@ window.AtelierRecommendationAPI = (() => {
     try { data=await response.json(); } catch { throw new Error('L’adresse ne renvoie pas une réponse JSON. Vérifiez l’adresse de l’API.'); }
     return toTurn(data);
   }
-  return {query,endpoint,toTurn,recommend};
+  // Private to this tab: never write client briefs to localStorage or a shared cache.
+  const TTL=30*60*1000, MAX_ENTRIES=20;
+  const cache=new Map(), pending=new Map();
+  let owner;
+  const copy=value=>JSON.parse(JSON.stringify(value));
+  const aborted=()=>Object.assign(new Error('Recherche annulée.'),{name:'AbortError'});
+  function clearCache() {
+    cache.clear();
+    for(const entry of pending.values())entry.controller.abort();
+    pending.clear();
+  }
+  function recommend(state,base,signal) {
+    try {
+      const account=window.AtelierSession?.get()?.id||null;
+      if(account!==owner){clearCache();owner=account;}
+      if(signal?.aborted)return Promise.reject(aborted());
+      const key=JSON.stringify([endpoint(base),query(state),3,0.4]);
+      const now=Date.now();
+      for(const [k,item] of cache)if(item.expires<=now)cache.delete(k);
+      if(cache.has(key))return Promise.resolve(copy(cache.get(key).value));
+      let entry=pending.get(key);
+      if(!entry){
+        entry={controller:new AbortController(),users:0};
+        pending.set(key,entry);
+        entry.promise=request(state,base,entry.controller.signal).then(value=>{
+          if(owner===account&&!entry.controller.signal.aborted){
+            cache.set(key,{value:copy(value),expires:Date.now()+TTL});
+            while(cache.size>MAX_ENTRIES)cache.delete(cache.keys().next().value);
+          }
+          return value;
+        }).finally(()=>{if(pending.get(key)===entry)pending.delete(key);});
+      }
+      entry.users++;
+      return new Promise((resolve,reject)=>{
+        let done=false;
+        const finish=(callback,value)=>{
+          if(done)return;done=true;
+          signal?.removeEventListener('abort',cancel);
+          entry.users--;
+          callback(value);
+        };
+        const cancel=()=>{
+          finish(reject,aborted());
+          if(entry.users===0){
+            entry.controller.abort();
+            if(pending.get(key)===entry)pending.delete(key);
+          }
+        };
+        signal?.addEventListener('abort',cancel,{once:true});
+        entry.promise.then(value=>finish(resolve,copy(value)),error=>finish(reject,error));
+      });
+    } catch(error){return Promise.reject(error);}
+  }
+  // A logout clears results immediately, even before another search starts.
+  window.addEventListener?.('pagehide',clearCache);
+  if(typeof supabaseClient!=='undefined')supabaseClient?.auth?.onAuthStateChange?.(()=>clearCache());
+  return {query,endpoint,toTurn,recommend,clearCache};
 })();
