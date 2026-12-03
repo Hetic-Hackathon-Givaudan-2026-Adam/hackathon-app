@@ -1,0 +1,7 @@
+**
+!requirements.txt
+!app/
+!app/*.py
+!data/
+!data/display_names.json
+**/.*

@@ -27,6 +27,7 @@
   const input = $("#composer-input");
   const sendBtn = form.querySelector(".composer-send");
   const prepareBrief = document.getElementById("prepare-brief");
+  const stopBtn = $("#composer-stop");
   const announcer = $("#announcer");
   const brief = $(".brief");
   const briefToggle = $("#brief-toggle");
@@ -44,7 +45,10 @@
   // stays simulated, so a simulated order is never saved afterwards.
   let simulatedEnd = false;
   let runId = 0;        // bumped on restart: pending turns are dropped
+  let startSeq = 0;     // bumped by start(): the welcome hand-over stops if the page moved on
   let busy = false;
+  let pendingReply = null;
+  let interruptedDraft = null;
   let lastVia = "load"; // "chip" | "text" | "load": decides where focus goes
   let activeChoices = null;
   let openSummary = null; // { userMsg, msg, form }
@@ -189,7 +193,7 @@
     if (step === "import-review") return setStage(1);
     if (step === "choose-project") return setStage(0);
     if (typeof step === "string" && step.startsWith("from-")) return setStage(1);
-    if (["ambiance", "cream-profile", "cream-explore", "constraints", "intensity", "business"].includes(step)) return setStage(1);
+    if (["ambiance", "cream-profile", "cream-explore", "constraints", "intensity", "business", "brief-review"].includes(step)) return setStage(1);
     if (step === "edit" || (typeof step === "string" && step.startsWith("edit-"))) return setStage(1);
     if (step === "reveal") return setStage(2);
     if (step === "done") return state.status === "requested" ? setStage(-1, 3) : setStage(-1, 2);
@@ -246,8 +250,30 @@
     briefToggle.setAttribute("aria-expanded", String(open));
   });
 
+  /* ---------------- empty state: centered greeting, field and examples ---------------- */
+  const convo = $(".convo");
+  const setEmpty = (on) => convo.classList.toggle("is-empty", on);
+  // the field grows with the text, up to the CSS max-height (then it scrolls)
+  function autosize() {
+    if (!input.getClientRects().length) { input.style.height = ""; return; }
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight + (input.offsetHeight - input.clientHeight)}px`;
+  }
+  // the examples show only while the field is empty: they fade out as soon as the client types
+  const syncTyped = () => convo.classList.toggle("has-text", input.value.trim() !== "");
+  function setInput(value) {
+    input.value = value;
+    autosize();
+    syncTyped();
+  }
+  input.addEventListener("input", () => { autosize(); syncTyped(); });
+  window.addEventListener("resize", autosize);
+
   /* ---------------- messages ---------------- */
   function postUser(text) {
+    setEmpty(false); // the first message turns the page into a conversation
+    // once the client answers, earlier pistes stay visible but greyed
+    thread.querySelectorAll(".choices--options").forEach((w) => w.classList.add("is-locked"));
     const el = h("div", { class: "msg msg--user" },
       h("p", { class: "msg-bubble" }, h("span", { class: "sr-only" }, "Vous : "), text));
     thread.append(el);
@@ -265,7 +291,7 @@
   let aiNoticeShown = false;
   const AI_NOTICE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.6v.1" /></svg>';
   function aiNotice() {
-    const note = h("p", { class: "msg-ai-note" }, h("span", { class: "msg-ai-icon" }), "Assistant IA · Ses propositions sont ensuite vérifiées par nos parfumeurs.");
+    const note = h("p", { class: "msg-ai-note" }, h("span", { class: "msg-ai-icon" }), window.AtelierConfig?.personalRagEnabled ? "Assistant IA · Références d’inspiration à valider avec un parfumeur." : "Assistant IA · Ses propositions sont ensuite vérifiées par nos parfumeurs.");
     note.querySelector(".msg-ai-icon").innerHTML = AI_NOTICE_ICON;
     return note;
   }
@@ -274,7 +300,8 @@
   // never under an error or a confirmation
   function atelierMsg(text, { withAiNotice = false } = {}) {
     const body = h("div", { class: "msg-body" },
-      h("p", { class: "msg-text" }, h("span", { class: "sr-only" }, "L'assistant\u00a0: "), rich(text)));
+      h("p", { class: String(text).length > 160 ? "msg-text msg-text--long" : "msg-text" },
+        h("span", { class: "sr-only" }, "L'assistant\u00a0: "), rich(text)));
     if (withAiNotice && !aiNoticeShown) {
       aiNoticeShown = true;
       body.append(aiNotice());
@@ -294,17 +321,40 @@
 
   function setBusy(on) {
     busy = on;
-    sendBtn.disabled = on;
-    prepareBrief.disabled = on || !state?.product;
+    sendBtn.disabled = on && !pendingReply;
+    stopBtn.hidden = !pendingReply;
+    if (prepareBrief) prepareBrief.disabled = on || !state?.product;
     thread.setAttribute("aria-busy", String(on));
     if (state) refreshPencils();
   }
 
+  function stopReply() {
+    if (!pendingReply) return;
+    const { controller, typing, userInput } = pendingReply;
+    pendingReply = null;
+    runId++;
+    controller.abort();
+    typing?.remove();
+    const text = userInput.text || (Array.isArray(userInput.values) ? userInput.values.join(", ") : null);
+    interruptedDraft = [userInput.interruptedText || interruptedDraft, text].filter(Boolean).join(". ") || null;
+    setBusy(false);
+    announce("Réponse arrêtée.");
+  }
+
+  stopBtn.addEventListener("click", () => {
+    stopReply();
+    input.focus();
+  });
+
   /* ---------------- one assistant turn ---------------- */
   async function runTurn(userInput, replay) {
     const id = ++runId;
-    setBusy(true);
     const typing = reduced ? null : showTyping();
+    const controller = new AbortController();
+    if (!replay && userInput && !["sample", "expert"].includes(userInput.action)) {
+      pendingReply = { controller, typing, userInput };
+    }
+    setBusy(true);
     let turn;
     function retry(error) {
       const { body } = atelierMsg(`Le tour n’a pas été enregistré. ${error.message || "Réessayez."}`);
@@ -316,8 +366,10 @@
     const before = structuredClone(state);
     let committed = false;
     try {
-      turn = replay || await getAssistantTurn(before, userInput, simulatedEnd);
+      turn = replay || await getAssistantTurn({ ...before, history: transcript }, userInput, simulatedEnd, controller.signal);
       if (id !== runId) return;
+      pendingReply = null;
+      setBusy(true);
       if (typing) typing.remove();
       const simulated = Boolean(turn.simulated);
       applyUpdates(turn.projectUpdates, turn.changed || []);
@@ -329,9 +381,15 @@
       const endsSimulated = simulatedEnd || (simulated && state.step === "done");
       let unsavedHistory = null;
       if (userInput && userInput.action !== "resume" && userInput.action !== "choose_project") {
-        const history = [...transcript, { input: userInput, reply: turn.message }];
+        const entry = { input: userInput, reply: turn.message };
+        if (turn.options) entry.options = turn.options;
+        if (turn.recap) {
+          entry.recap = { details: turn.recapDetails || {},
+            fields: { ...Object.fromEntries(FIELDS.map((k) => [k, state[k]])), productCategory: state.productCategory } };
+        }
+        const history = [...transcript, entry];
         // a simulated turn is not saved now; the next live turn saves the whole conversation
-        if (simulated || endsSimulated) unsavedHistory = history;
+        if (turn.localOnly || simulated || endsSimulated) unsavedHistory = history;
         else {
           await persist(history, turn, id);
           if (id !== runId) return;
@@ -352,7 +410,10 @@
       if (typing) typing.remove();
       retry(error);
     } finally {
-      if (id === runId) setBusy(false);
+      if (id === runId) {
+        pendingReply = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -368,7 +429,8 @@
     }
     if (turn.step) state.step = turn.step;
     stageForStep(state.step);
-    input.placeholder = turn.placeholder || (state.step === "done" ? "Une question ? Écrivez-nous…" : DEFAULT_PLACEHOLDER);
+    input.placeholder = turn.options ? "Dites-moi ce qui vous parle dans ces pistes…" :
+      turn.placeholder || (state.step === "done" ? "Une question ? Écrivez-nous…" : DEFAULT_PLACEHOLDER);
     form.hidden = Boolean(turn.entry);
     setHeaderH();
 
@@ -391,10 +453,43 @@
     announce((turn.simulated ? simulationLabel + " " : "") + plain(message) + (labels.length ? ` Mis à jour : ${labels.join(", ")}.` : ""));
     let focusTarget = null;
 
-    if (turn.recap) body.append(recapCard());
+    if (turn.invalidateOffers) lockOffers();
+    if (turn.cancelSample) dropOpenSummary();
+    if (turn.recap) body.append(recapCard(turn.recapDetails));
+    if (turn.personalRag) {
+      body.append(h("p", {class:"choice-history"}, "Essai local du RAG · Aucune commande ni demande réelle envoyée."));
+      for (const reference of turn.ragRecommendations || []) {
+        body.append(h("div", {class:"option option--idea"},
+          h("strong", {}, reference.name), h("p", {}, reference.house || ""),
+          h("p", {}, reference.description || ""),
+          h("p", {}, "Référence d’inspiration uniquement. Compatibilité, certifications et disponibilité non vérifiées.")));
+      }
+      if (turn.ragRecommendations?.length) body.append(h("button", {type:"button",class:"btn btn-outline btn-small","data-offer":"",onclick:()=>{
+        if(busy) return; lockOffers(); postUser("Préparer un aperçu d’échantillon");
+        runTurn({type:"text",text:"Préparer un aperçu d’échantillon de la première référence"});
+      }}, "Préparer un aperçu d’échantillon"));
+      if (turn.ragSampleDraft) body.append(h("button", {type:"button",class:"btn btn-outline btn-small","data-offer":"",onclick:()=>{
+        if(busy) return; lockOffers(); postUser("Simuler ma demande d’échantillon");
+        runTurn({type:"action",action:"simulate_rag_sample",revision:turn.ragRevision});
+      }}, "Simuler ma demande d’échantillon"));
+    }
+    if (turn.confirmBrief) {
+      const version = state.aiBriefVersion;
+      focusTarget = h("button", { type: "button", class: "btn btn-primary btn-small", "data-offer": "", onclick: () => {
+        if (busy || state.step !== "brief-review" || state.aiBriefVersion !== version) return;
+        lastVia = "chip";
+        lockOffers();
+        postUser("Je confirme ce brief.");
+        runTurn({ type: "action", action: "confirm_brief", briefVersion: version });
+      } }, "Confirmer le brief");
+      body.append(focusTarget);
+    }
     if (turn.projectChoices) focusTarget = renderProjectChoices(body, turn.projectChoices);
     // first turn of a new project: "Décrire mon projet" / "Importer mon brief"
+    // simulation mode still opens on entry cards: no centered layout for them
+    if (turn.entry) setEmpty(false);
     if (turn.entry && turn.chips) focusTarget = renderEntry(body, turn);
+    else if (turn.options) focusTarget = renderOptions(body, turn);
     else if (turn.chips || turn.groups) {
       const suggestions = h("details", { class: "conversation-suggestions" },
         h("summary", {}, "Besoin d’idées ? Voir des exemples"));
@@ -415,6 +510,7 @@
       scrollToEl(el);
     }
     if (turn.action && turn.action.type === "sample") {
+      dropOpenSummary();
       focusTarget = renderSummary(el, body, turn.action.blendId);
       scrollToEl(el);
     }
@@ -517,6 +613,53 @@
     body.append(wrap);
     activeChoices = wrap;
     return group.querySelector("button");
+  }
+
+  // Olfactory directions ("pistes") from the AI engine: { label, description } cards,
+  // one choice; picking one answers like a chip (its label is sent and shown).
+  // Each catalogue family has its picture in assets/pistes/<family-slug>.png
+  // ("Wood & Root" → wood-root.png). A missing picture falls back to a soft tint.
+  const pisteImage = (family) => `assets/pistes/${String(family).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
+  // turns saved before the API sent the family only have the French name: find the family from it
+  const FAMILY_BY_LABEL = {
+    "Fruits du verger": "Orchard Fruit", "Agrumes ensoleillés": "Sunlit Citrus", "Fleurs blanches lumineuses": "White Bloom",
+    "Jardin de pétales": "Petal Garden", "Fraîcheur verte": "Green Leaf", "Douceur gourmande": "Velvet Sweet",
+    "Boisé enveloppant": "Wood & Root", "Épices chaleureuses": "Spice Route", "Ambre et résines": "Amber & Resin",
+    "Voile poudré": "Powder Veil", "Muscs de peau": "Skin Musk", "Cuir et fumée": "Smoke & Leather",
+    "Embruns et minéral": "Salt & Mineral", "Oud précieux": "Oud Court",
+  };
+
+  function renderOptions(body, turn) {
+    const wrap = h("div", { class: "choices choices--options" });
+    const ideas = turn.options.every((o) => o.kind === "idea");
+    const group = h("div", { class: ideas ? "option-list option-list--ideas" : "option-list", role: "group",
+      "aria-label": ideas ? "Idées pour vous inspirer" : "Pistes olfactives à explorer" });
+    turn.options.forEach(({ label, description, family: sent, kind }) => {
+      if (kind === "idea") {
+        group.append(h("div", { class: "option option--idea" },
+          h("span", { class: "option-text" },
+            h("span", { class: "option-label" }, label),
+            description ? h("span", { class: "option-desc" }, description) : null)));
+        return;
+      }
+      const family = sent || FAMILY_BY_LABEL[label];
+      const visual = h("span", { class: "option-visual", "aria-hidden": "true" });
+      if (family) {
+        const img = h("img", { src: pisteImage(family), alt: "", width: "88", height: "88", loading: "lazy", decoding: "async" });
+        img.addEventListener("error", () => { img.remove(); visual.classList.add("is-empty"); });
+        visual.append(img);
+      } else visual.classList.add("is-empty");
+      const b = h("div", { class: "option" },
+        visual,
+        h("span", { class: "option-text" },
+          h("span", { class: "option-label" }, label),
+          description ? h("span", { class: "option-desc" }, description) : null));
+      group.append(b);
+    });
+    wrap.append(group);
+    body.append(wrap);
+    wrap.classList.toggle("is-locked", Boolean(turn.locked));
+    return input;
   }
 
   let groupSeq = 0; // the business question can be asked twice: unique ids
@@ -624,10 +767,13 @@
       h("p", { class: "blend-reference" }, `Référence : ${b.id}`),
       h("dl", { class: "pyramid" }, row("Tête", b.top), row("Cœur", b.heart), row("Fond", b.base)),
       ...blendTagLines(b),
+      b.why ? h("p", { class: "blend-why" }, h("strong", {}, "Pourquoi la tester : "), b.why) :
       h("div", { class: "blend-review" },
         h("h4", {}, "Pourquoi cette proposition ?"), h("p", {}, review.reason),
         h("h4", {}, "À vérifier avec le parfumeur"),
         h("ul", {}, ...review.checks.map((check) => h("li", {}, check)))),
+      b.undocumentedNotes?.length ? h("p", { class: "blend-why" },
+        "Notes demandées à vérifier : ", b.undocumentedNotes.join(", ")) : null,
       h("div", { class: "blend-actions" },
         h("button", { type: "button", class: "btn btn-primary btn-small", "data-offer": "", onclick: () => askSample(b) },
           "Demander un échantillon", h("span", { class: "sr-only" }, ` : ${b.name}`)),
@@ -658,7 +804,7 @@
 
   function dropOpenSummary() {
     if (!openSummary || openSummary.form.classList.contains("is-locked")) return;
-    openSummary.userMsg.remove();
+    openSummary.userMsg?.remove();
     openSummary.msg.remove();
     openSummary = null;
   }
@@ -668,50 +814,34 @@
     if (busy || state.step === "done") return;
     lastVia = "chip";
     dropOpenSummary();
-    const userMsg = postUser(`Je souhaite recevoir un échantillon de ${blend.name}.`);
-    const id = ++runId;
-    setBusy(true);
-    const typing = reduced ? null : showTyping();
-    wait(900).then(async () => {
-      if (id !== runId) return;
-      if (typing) typing.remove();
-      await renderTurn({ message: "Parfait. Voici le récapitulatif de votre demande.", step: state.step,
-        action: { type: "sample", blendId: blend.id } }, id);
-      if (openSummary) openSummary.userMsg = userMsg;
-      setBusy(false);
-    });
+    postUser(`Je souhaite recevoir un échantillon ${/^[aeiouyhàâéèêîïôû]/i.test(blend.name) ? "d’" : "de "}${blend.name}.`);
+    runTurn({ type: "action", action: "request_sample", blendId: blend.id });
   }
 
   function renderSummary(msgEl, body, blendId) {
     const list = offeredBlends();
-    const blend = list.find((b) => b.id === blendId) || list[0];
+    const blend = list.find((b) => b.id === blendId);
+    if (!blend) return null;
+    const version = state.aiBriefVersion;
     const company = session.company || `Maison ${session.lastName}`;
-    let address = "12 rue de la Paix, 75002 Paris";
 
     const nameInput = h("input", { class: "summary-input", id: "sum-name", type: "text", value: state.projectName || projectName(state) });
     const format = h("select", { class: "summary-select", id: "sum-format" },
       h("option", { value: "Échantillon 50 ml" }, "Échantillon 50 ml"),
       h("option", { value: "Échantillon 100 ml" }, "Échantillon 100 ml"));
-    const addrText = h("span", { class: "summary-address-line" }, address);
-    const addrField = h("textarea", { class: "summary-textarea", id: "sum-address", rows: "2", hidden: true });
-    addrField.value = address;
-    const addrLabel = h("label", { class: "sr-only", for: "sum-address" }, "Adresse de livraison");
-    const edit = h("button", { type: "button", class: "link-btn summary-edit", "aria-expanded": "false", "aria-controls": "sum-address" }, "Modifier");
-    edit.addEventListener("click", () => {
-      const editing = edit.getAttribute("aria-expanded") === "true";
-      if (editing) {
-        address = addrField.value.trim() || address;
-        addrText.textContent = address;
-      }
-      addrField.hidden = editing;
-      addrText.hidden = !editing;
-      edit.setAttribute("aria-expanded", String(!editing));
-      edit.textContent = editing ? "Modifier" : "OK";
-      if (!editing) addrField.focus();
-    });
-
+    const addrField = h("input", { class: "summary-input", id: "sum-address", required: true,
+      placeholder: "Numéro et rue", autocomplete: "address-line1" });
+    const addrLabel = h("label", { class: "sr-only", for: "sum-address" }, "Numéro et rue");
+    const cityField = h("input", { class: "summary-input", id: "sum-city", required: true,
+      placeholder: "Code postal et ville" });
+    const cityLabel = h("label", { class: "sr-only", for: "sum-city" }, "Code postal et ville");
     const confirm = h("button", { type: "submit", class: "btn btn-primary btn-small" }, "Confirmer la demande");
     const editBrief = h("button", { type: "button", class: "btn btn-outline btn-small" }, "Modifier mon brief");
+    const cancel = h("button", { type: "button", class: "link-btn", onclick: () => {
+      dropOpenSummary();
+      announce("Demande d’échantillon annulée.");
+      input.focus();
+    } }, "Annuler");
 
     const f = h("form", { class: "summary", "aria-label": "Récapitulatif de la demande d'échantillon" },
       h("p", { class: "summary-eyebrow" }, "Récapitulatif"),
@@ -728,17 +858,21 @@
         h("span", { class: "summary-label" }, "Livraison"),
         h("div", { class: "summary-value" },
           h("span", { class: "summary-strong" }, company),
-          h("span", { class: "summary-address" }, addrText, addrLabel, addrField, edit))),
-      h("div", { class: "summary-actions" }, confirm, editBrief));
+          h("span", { class: "summary-address" }, addrLabel, addrField, cityLabel, cityField))),
+      h("div", { class: "summary-actions" }, confirm, editBrief, cancel));
 
     f.addEventListener("submit", (e) => {
       e.preventDefault();
-      if (busy) return;
-      if (edit.getAttribute("aria-expanded") === "true") edit.click();
+      const line = addrField.value.trim();
+      const city = cityField.value.trim();
+      if (busy || openSummary?.form !== f || state.step !== "reveal"
+          || state.aiBriefVersion !== version || !line || !city) return;
       lastVia = "chip";
       const payload = {
         type: "action", action: "sample", blendId: blend.id,
-        name: nameInput.value, format: format.value, address: `${company}, ${address}`,
+        name: nameInput.value, format: format.value, address: `${company}, ${line}, ${city}`,
+        deliveryAddress: { company, line, city },
+        briefVersion: version,
         orderNumber: window.AtelierOrders.nextNumber(), // never a number already used
       };
       lockOffers();
@@ -763,12 +897,30 @@
   }
 
   /* ---------------- resume: compact recap of the brief ---------------- */
-  function recapCard() {
-    const row = (label, key) => h("div", {}, h("dt", {}, label), h("dd", {}, fieldValue(key) || "—"));
+  // the brief as the assistant understood it (before the fragrances, and when a project is resumed)
+  function recapCard(details = {}, snapshot = null) {
+    const value = (key) => {
+      const v = snapshot ? (Array.isArray(snapshot[key]) ? (snapshot[key].length ? snapshot[key] : null) : snapshot[key]) : fieldValue(key);
+      return Array.isArray(v) ? v.join(", ") : v;
+    };
+    const row = (label, key) => h("div", {}, h("dt", {}, label), h("dd", {}, value(key) || "—"));
+    const piste = state.aiPistes?.find((p) => p.family === state.aiFamily);
+    const category = snapshot ? snapshot.productCategory : state.productCategory;
     return h("div", { class: "recap" },
+      h("p", { class: "recap-title" }, "Votre projet"),
       h("dl", { class: "recap-list" },
-        row("Produit", "product"), row("Ambiance", "ambiance"),
-        row("Exigences", "constraints"), row("Intensité", "intensity")),
+        category ? h("div", {}, h("dt", {}, "Type choisi"), h("dd", {}, category)) : null,
+        row("Produit", "product"), row("Cible", "target"), row("Ambiance", "ambiance"),
+        row("Notes pressenties", "notes"), row("Exigences", "constraints"), row("Intensité", "intensity"),
+        details.role ? h("div", {}, h("dt", {}, "Rôle des notes"), h("dd", {}, details.role)) : null,
+        details.accord ? h("div", {}, h("dt", {}, "Accord prioritaire"), h("dd", {}, details.accord)) : null,
+        details.noteStyle ? h("div", {}, h("dt", {}, "Caractère des notes"), h("dd", {}, details.noteStyle)) : null,
+        details.inspiration ? h("div", {}, h("dt", {}, "Inspiration"), h("dd", {}, details.inspiration)) : null,
+        details.launchContext ? h("div", {}, h("dt", {}, "Usage et contexte"), h("dd", {}, details.launchContext)) : null,
+        ...[["positioning", "Positionnement"], ["market", "Marché"], ["channel", "Canal de vente"],
+          ["launch", "Lancement"], ["volume", "Volume"], ["budget", "Budget"]]
+          .map(([key, label]) => (details[key] ? h("div", {}, h("dt", {}, label), h("dd", {}, details[key])) : null)),
+        piste ? h("div", {}, h("dt", {}, "Piste"), h("dd", {}, piste.label)) : null),
       h("button", { type: "button", class: "link-btn recap-edit", "data-offer": "", onclick: editBriefAction }, "Modifier mon brief"));
   }
 
@@ -780,6 +932,8 @@
       projectName: p.name,
       created: p.created || p.date,
       ...p.progressFields,
+      domain: b.domain || null,
+      productCategory: b.productCategory || null,
       product: p.product || null,
       target: b.target || null,
       ambiance: b.ambiance || [],
@@ -827,7 +981,8 @@
       ? `Je souhaite échanger avec un expert à propos de ${blend.name}.`
       : state.noMatch ? "Je souhaite transmettre mon brief à un expert."
         : "Aucun ne me convient : je souhaite échanger avec un expert.");
-    runTurn({ type: "action", action: "expert", blendId: blend ? blend.id : null });
+    // option B: steps 3-4 (public, contraintes) before the expert hand-off
+    runTurn({ type: "action", action: "request_expert", blendId: blend ? blend.id : null });
   }
 
   /* ---------------- save for Mes projets ---------------- */
@@ -843,9 +998,15 @@
       progressFields: {
         fromProject: state.fromProject, editReturn: state.editReturn, editTopic: state.editTopic,
         format: state.format, address: state.address, orderNumber: state.orderNumber, noMatch: state.noMatch,
+        deliveryAddress: state.deliveryAddress,
         proposedBlends: state.proposedBlends, // every blend proposed in this project (one at a time)
         careKind: state.careKind, careUse: state.careUse,
         pendingNoteSuggestions: state.pendingNoteSuggestions, pendingNoteQuestion: state.pendingNoteQuestion,
+        aiBrief: state.aiBrief, aiBriefVersion: state.aiBriefVersion, aiConfirmedVersion: state.aiConfirmedVersion,
+        aiAsked: state.aiAsked, aiPistes: state.aiPistes, aiFamily: state.aiFamily,
+        discoveryQuestion: state.discoveryQuestion,
+        projectStage: state.projectStage || null, projectStageKey: state.projectStageKey || null,
+        sensoryBrief: state.sensoryBrief || null, sensoryJourney: state.sensoryJourney || null,
       },
       step: state.step,
       created: state.created || undefined,
@@ -860,8 +1021,13 @@
         notes: [blend.top, blend.heart, blend.base].map((p) => cap(String(p || "").split(",")[0].trim())).join(" · "),
       } : null,
       brief: {
+        domain: state.domain || null,
+        productCategory: state.productCategory || null,
         product: state.product, target: state.target, ambiance: state.ambiance, notes: state.notes, constraints: state.constraints,
         intensity: state.intensity, market: state.market, volume: state.volume, launch: state.launch,
+        // commercial brief (steps 3-4) and usage (step 1), from the AI engine
+        usage: state.aiBrief?.launch_context || null, positioning: state.aiBrief?.positioning || null,
+        channel: state.aiBrief?.channel || null, budget: state.aiBrief?.budget || null,
       },
       potential: state.potential, // internal, for the sales team — never displayed
       format: state.format || null,
@@ -875,14 +1041,14 @@
     if (state.step === "done" && state.status === "requested" && blend) {
       // shown in Mes commandes and in "Dernières commandes" (js/orders.js)
       const O = window.AtelierOrders;
-      const address = O.defaultAddress();
-      if (state.address) {
+      const address = { ...O.defaultAddress(), ...state.deliveryAddress };
+      if (state.address && !state.deliveryAddress) {
         // "Société, 12 rue de la Paix, 75002 Paris" → line + city
         const [, line, ...city] = state.address.split(",").map((x) => x.trim());
         if (line) address.line = line;
         if (city.length) address.city = city.join(", ");
       }
-      O.add({
+      await O.add({
         number: state.orderNumber,
         type: "echantillon",
         reference: blend.name,
@@ -899,9 +1065,11 @@
         projectId: savedProject.id,
         projectName: savedProject.name,
       });
+      if (id !== runId) return;
     }
     state.projectId = savedProject.id;
     if (!resumeId) historyReplace(savedProject.id);
+    renderHistory(); // new conversation appears; a committed one leaves for « Mes projets »
   }
 
   function historyReplace(id) {
@@ -1423,12 +1591,20 @@
   }
 
   /* ---------------- free text ---------------- */
+  // Enter sends, Shift+Enter adds a line (not while an accent/IME composition is open)
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();
-    if (!text || busy) return;
+    if (!text || (busy && !pendingReply)) return;
+    stopReply();
     lastVia = "text";
-    input.value = "";
+    setInput("");
     // typing at the start (or on the import panel) = choosing the conversation
     if (entry) lockEntry("chat");
     // a project name typed instead of picked: the picker is closed
@@ -1451,11 +1627,13 @@
     lockActive();
     postUser(text);
     // A completed live project can receive messages for the sales team.
-    if (state.step === "done" && !simulatedEnd && !window.AtelierFreeQuestions?.isQuestion(text)) {
+    if (!window.AtelierConfig?.personalRagEnabled && !window.AtelierConfig?.christelleRagEnabled && state.step === "done" && !simulatedEnd && !window.AtelierFreeQuestions?.isQuestion(text)) {
       answerAfterEnd(text);
       return;
     }
-    runTurn({ type: "text", text });
+    const interruptedText = interruptedDraft;
+    interruptedDraft = null;
+    runTurn({ type: "text", text, interruptedText });
   });
 
   /* ---------------- after the end: messages go to the sales rep ---------------- */
@@ -1471,7 +1649,7 @@
       scrollToEl(el);
     } catch (error) {
       if (id !== runId) return;
-      input.value = text;
+      setInput(text);
       atelierMsg("Impossible d’envoyer ce message. Vous pouvez réessayer.");
     } finally {
       if (id === runId) setBusy(false);
@@ -1508,6 +1686,9 @@
   });
 
   function start() {
+    startSeq++;
+    stopReply();
+    interruptedDraft = null;
     runId++;
     setBusy(false);
     thread.textContent = "";
@@ -1520,11 +1701,14 @@
     pendingProjectId = null;
     transcript = [];
     simulatedEnd = false;
+    window.NotaHistoire?.dock(null); // « Votre histoire » belongs to the welcome of a new project
     input.disabled = false;
-    input.value = "";
+    setInput("");
     state = freshState();
     form.hidden = true;
     refreshPencils();
+    setEmpty(!resumeId); // a resumed project opens on its conversation
+    renderHistory();
 
     if (resumeId) {
       const project = Store.find(resumeId);
@@ -1542,19 +1726,28 @@
       transcript = project.conversation || [];
       stageForStep(state.step);
       if (project.lastTurn && state.step !== "import") {
-        transcript.forEach(({ input: previousInput, reply }, index) => {
-          const item = previousInput || {};
-          const actions = {
-            start_chat: "Discuter de mon idée", edit_brief: "Modifier mon brief",
-            choose_project: "Partir d’un projet existant", sample: "Demander un échantillon",
-            expert: "Échanger avec un expert",
-          };
-          const label = item.text || (Array.isArray(item.values) ? item.values.join(", ")
-            : Object.values(item.values || {}).filter(Boolean).join(", ")) || actions[item.action];
-          if (label) thread.append(h("div", { class: "msg msg--user" }, h("p", { class: "msg-bubble" }, label)));
-          // The last response is rendered below with its current interactive controls.
-          if (reply && (index < transcript.length - 1 || reply !== project.lastTurn.message)) atelierMsg(reply);
+        // the whole conversation, as it was: the client's messages and the assistant's replies.
+        // The last reply is rendered by renderTurn (with its chips, blends or summary).
+        const ACTION_LABELS = {
+          confirm_brief: "Je confirme ce brief.", sample: "Je confirme la demande.",
+          expert: "Je souhaite échanger avec un expert.", edit_brief: "Je souhaite modifier mon brief.",
+          request_sample: "Je souhaite recevoir un échantillon.", request_expert: "Je souhaite échanger avec un expert.",
+          start_chat: "Discuter de mon idée", choose_project: "Partir d’un projet existant",
+        };
+        transcript.forEach(({ input, reply, options, recap }, i) => {
+          const label = input.text || ACTION_LABELS[input.action] ||
+            (input.action === "choose_domain" ? window.NotaWelcome?.domainLabel(input.values?.[0]) : null) ||
+            (Array.isArray(input.values) ? input.values.join(", ") : Object.values(input.values || {}).filter(Boolean).join(", "));
+          if (label) thread.append(h("div", { class: "msg msg--user" },
+            h("p", { class: "msg-bubble" }, h("span", { class: "sr-only" }, "Vous : "), label)));
+          if (i < transcript.length - 1 && reply) {
+            const { body } = atelierMsg(reply, { withAiNotice: true });
+            // the pistes and the recap shown at that point, inactive
+            if (recap) body.append(recapCard(recap.details, recap.fields));
+            if (options) renderOptions(body, { options, locked: true });
+          }
         });
+        lockOffers();
         renderTurn(project.lastTurn, runId).catch(AtelierData.report);
       } else if (state.step === "import") {
         state.step = null;
@@ -1566,16 +1759,332 @@
     FIELDS.forEach((k) => renderField(k, false));
     countEl.textContent = "· 0 élément";
     setStage(0);
-    runTurn(null);
+    if (!window.NotaWelcome) { runTurn(null); return; }
+    window.NotaWelcome.show(async (key, label, turn, tell = {}) => {
+      lastVia = "text";
+      const seq = startSeq;
+      const answer = turn.userLabel || label; // e.g. « Eaux de parfum · J’ai une idée à explorer », or the sensory brief
+      postUser(answer);
+      if (tell.kind === "brief") {
+        // the product is chosen: the brief dropped on « Racontez-moi » goes to the import
+        applyUpdates(turn.projectUpdates);
+        window.NotaHistoire?.dock(tell.story);
+        form.hidden = false;
+        setHeaderH();
+        await openImport("Merci pour votre brief. Je le lis pour vous.");
+        if (seq === startSeq && importPanel && state.step === "import") startImport(tell.file, importPanel);
+        return;
+      }
+      // The welcome turn is local so either chat API can handle the next message.
+      await runTurn({ type: "action", action: "choose_domain", values: [key], text: answer }, turn);
+      if (seq !== startSeq) return; // the client left (new project, another conversation)
+      window.NotaHistoire?.dock(tell.story);
+      // the words told on « Racontez-moi » answer the product question
+      const text = tell.kind === "text" ? tell.text : tell.kind === "guide" ? "Je ne sais pas trop par où commencer." : null;
+      if (!text) return;
+      postUser(text);
+      runTurn({ type: "text", text });
+    }, () => runTurn(null));
   }
 
-  // "Recommencer" always starts a brand-new project (no project id)
-  $("#restart").addEventListener("click", () => {
+  // A brand-new project (no project id): « Nouveau projet » in the history
+  // (and « Recommencer », removed from the page, if it comes back).
+  function newProject(e) {
+    e?.preventDefault();
+    closeHistory();
     lastVia = "chip";
     resumeId = null;
     history.replaceState(null, "", "creer-projet");
     start();
+  }
+  $("#restart")?.addEventListener("click", newProject);
+
+  /* ---------------- conversation history (left) ----------------
+     Conversations still in progress (Store.conversations). Opening one resumes it
+     in place; once the client commits (sample, expert) it moves to « Mes projets ». */
+  const historyEl = $("#history");
+  const historyList = $("#history-list");
+  const historyEmpty = $("#history-empty");
+  const historyOpenBtn = $("#history-open");
+  const historyBackdrop = $("#history-backdrop");
+  const searchBtn = $("#history-search-btn");
+  const searchBox = $("#history-search-box");
+  const searchInput = $("#history-search");
+  let selectingHistory = false, deletingHistory = false;
+  const selectedHistory = new Set();
+  const selectionToggle = h("button", {type:"button",class:"history-select-toggle","aria-pressed":"false"}, "Sélectionner");
+  const selectAll = h("button", {type:"button",class:"history-select-action"}, "Tout sélectionner");
+  const removeSelected = h("button", {type:"button",class:"history-select-action is-danger",disabled:true}, "Supprimer (0)");
+  const selectionStatus = h("p", {class:"history-selection-status",role:"status"});
+  const selectionBar = h("div", {class:"history-selection-bar",hidden:true}, selectAll, removeSelected);
+  const selectionArea = h("div", {class:"history-selection"},selectionToggle,selectionBar,selectionStatus);
+  historyEl.querySelector(".history-scroll").before(selectionArea);
+  selectionToggle.addEventListener("click",()=>{if(deletingHistory)return;closeMenu();selectingHistory=!selectingHistory;selectedHistory.clear();selectionStatus.textContent="";renderHistory();});
+  selectAll.addEventListener("click",()=>{const visible=Store.conversations().filter(p=>AtelierData.canDeleteConversation(p)&&fold(p.name).includes(fold(searchInput.value.trim())));const every=visible.every(p=>selectedHistory.has(p.id));visible.forEach(p=>every?selectedHistory.delete(p.id):selectedHistory.add(p.id));renderHistory();});
+  removeSelected.addEventListener("click",()=>confirmDeleteMany());
+
+  // search: accents and case ignored (« creme » finds « Crème Signature »)
+  const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+  function renderHistory() {
+    const current = state?.projectId || resumeId;
+    const query = fold(searchInput.value.trim());
+    const all = Store.conversations();
+    const list = query ? all.filter((p) => fold(p.name).includes(query)) : all;
+    for(const id of selectedHistory)if(!all.some(p=>p.id===id))selectedHistory.delete(id);
+    selectionToggle.hidden=all.length===0;
+    selectionToggle.textContent=selectingHistory?"Annuler la sélection":"Sélectionner";
+    selectionToggle.setAttribute("aria-pressed",String(selectingHistory));
+    selectionBar.hidden=!selectingHistory;
+    removeSelected.textContent=`Supprimer (${selectedHistory.size})`;
+    removeSelected.disabled=deletingHistory || !selectedHistory.size;
+    selectAll.disabled=deletingHistory || !list.length;
+    selectAll.textContent=list.length && list.every(p=>selectedHistory.has(p.id))?"Tout désélectionner":"Tout sélectionner";
+    historyList.classList.toggle("is-selecting",selectingHistory);
+    historyList.textContent = "";
+    historyEmpty.hidden = list.length > 0;
+    historyEmpty.textContent = query ? "Aucune conversation trouvée." : "Vos conversations apparaîtront ici.";
+    list.forEach((p) => {
+      const link = h("a", { href: `creer-projet?projet=${encodeURIComponent(p.id)}`, class: "history-link" },
+        h("span", { class: "history-name" }, p.name || "Nouveau projet"),
+        p.date ? h("span", { class: "history-date" }, window.AtelierClock.dateLabel(p.date)) : null);
+      if (p.id === current) link.setAttribute("aria-current", "page");
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        if(selectingHistory){if(deletingHistory || !AtelierData.canDeleteConversation(p))return;selectedHistory.has(p.id)?selectedHistory.delete(p.id):selectedHistory.add(p.id);renderHistory();return;}
+        closeHistory();
+        if (p.id === (state?.projectId || resumeId)) return;
+        lastVia = "chip";
+        resumeId = p.id;
+        history.replaceState(null, "", link.getAttribute("href"));
+        start();
+      });
+      const more = h("button", { type: "button", class: "history-more", "aria-haspopup": "menu", "aria-expanded": "false",
+        "aria-label": `Options de la conversation ${p.name || "Nouveau projet"}`, title: "Options" });
+      more.innerHTML = ICON_MORE;
+      more.addEventListener("click", (e) => { e.stopPropagation(); openMenu(p, more); });
+      const item=h("li", { class: "history-item", "data-id": p.id }, link, more);
+      if(selectingHistory){
+        more.hidden=true;
+        const check=h("input",{type:"checkbox",class:"history-select-checkbox","aria-label":`Sélectionner ${p.name || "Nouveau projet"}`});
+        check.checked=selectedHistory.has(p.id);check.disabled=deletingHistory || !AtelierData.canDeleteConversation(p);
+        check.addEventListener("change",()=>{check.checked?selectedHistory.add(p.id):selectedHistory.delete(p.id);renderHistory();historyList.querySelector(`[data-id="${CSS.escape(p.id)}"] input`)?.focus();});
+        item.prepend(check);
+      }
+      historyList.append(item);
+    });
+  }
+
+  /* ---------------- ⋯ menu: Renommer, Supprimer ---------------- */
+  const ICON_MORE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/></svg>';
+  const ICON_RENAME = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  const ICON_DELETE = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const menu = h("div", { class: "history-menu", role: "menu", hidden: true });
+  document.body.append(menu);
+  let menuFor = null; // { project, button }
+  let deletingConversation = false;
+
+  function menuItem(label, icon, onSelect, danger = false) {
+    const item = h("button", { type: "button", role: "menuitem", class: danger ? "history-menu-item is-danger" : "history-menu-item" },
+      h("span", { class: "history-menu-icon" }), label);
+    item.querySelector(".history-menu-icon").innerHTML = icon;
+    item.addEventListener("click", onSelect);
+    return item;
+  }
+
+  function openMenu(p, button) {
+    if (deletingConversation) return;
+    if (menuFor && menuFor.button === button) { closeMenu(); return; }
+    closeMenu();
+    menuFor = { project: p, button };
+    button.setAttribute("aria-expanded", "true");
+    button.closest(".history-item").classList.add("is-menu-open");
+    menu.replaceChildren(menuItem("Renommer", ICON_RENAME, () => { closeMenu(); startRename(p); }));
+    if (AtelierData.canDeleteConversation(p)) {
+      menu.append(menuItem("Supprimer", ICON_DELETE, () => confirmDelete(p), true));
+    }
+    menu.hidden = false;
+    positionMenu();
+    menu.querySelector("button").focus();
+  }
+
+  function positionMenu() {
+    const { button } = menuFor;
+    const r = button.getBoundingClientRect();
+    const w = menu.offsetWidth;
+    const h2 = menu.offsetHeight;
+    menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
+    menu.style.top = `${Math.max(8, r.bottom + h2 + 8 > window.innerHeight ? r.top - h2 - 6 : r.bottom + 6)}px`;
+  }
+
+  function closeMenu({ focus = false } = {}) {
+    if (!menuFor || deletingConversation) return;
+    const { button } = menuFor;
+    button.setAttribute("aria-expanded", "false");
+    button.closest(".history-item")?.classList.remove("is-menu-open");
+    menu.hidden = true;
+    menuFor = null;
+    if (focus && button.isConnected) button.focus();
+  }
+  document.addEventListener("click", (e) => { if (menuFor && !e.composedPath().includes(menu)) closeMenu(); });
+  menu.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); closeMenu({ focus: true }); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const items = [...menu.querySelectorAll("button")];
+      const i = items.indexOf(document.activeElement);
+      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+    }
   });
+  historyEl.querySelector(".history-scroll").addEventListener("scroll", () => closeMenu());
+  window.addEventListener("resize", () => closeMenu());
+
+  // the name becomes a field: Enter or leaving the field saves, Escape cancels
+  function startRename(p) {
+    const item = historyList.querySelector(`[data-id="${CSS.escape(p.id)}"]`);
+    if (!item) return;
+    const nameEl = item.querySelector(".history-name");
+    const field = h("input", { type: "text", class: "history-rename", value: p.name || "", maxlength: "120",
+      "aria-label": "Nouveau nom de la conversation" });
+    item.classList.add("is-renaming");
+    nameEl.replaceWith(field);
+    field.focus();
+    field.select();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      const name = field.value.trim();
+      if (!save || !name || name === p.name) { renderHistory(); return; }
+      try {
+        await AtelierData.renameProject(p.id, name);
+        if (p.id === state?.projectId) state.projectName = name; // the next save keeps the new name
+      } catch (error) {
+        AtelierData.report(error);
+      }
+      renderHistory();
+    };
+    // a click inside the field must not open the conversation
+    field.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });
+    field.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); finish(true); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    field.addEventListener("blur", () => finish(true));
+  }
+
+  // permanent: asked once inside the menu
+  function confirmDeleteMany() {
+    const items=Store.conversations().filter(p=>selectedHistory.has(p.id)&&AtelierData.canDeleteConversation(p));
+    if(!items.length || deletingHistory)return;
+    const dialog=h("dialog",{class:"history-bulk-dialog","aria-labelledby":"history-bulk-title"});
+    const cancel=h("button",{type:"button",class:"btn btn-outline btn-small"},"Annuler");
+    const confirm=h("button",{type:"button",class:"btn btn-small history-delete-confirm"},`Supprimer ${items.length} conversation${items.length>1?'s':''}`);
+    dialog.append(h("h2",{id:"history-bulk-title"},`Supprimer ${items.length} conversation${items.length>1?'s':''} ?`),h("p",{},"Ces conversations seront définitivement effacées."),h("ul",{},...items.map(p=>h("li",{},p.name||"Nouveau projet"))),h("div",{class:"history-menu-actions"},cancel,confirm));
+    document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove());
+    cancel.addEventListener("click",()=>dialog.close());
+    dialog.addEventListener("cancel",e=>{if(deletingHistory)e.preventDefault();});
+    confirm.addEventListener("click",async()=>{
+      deletingHistory=true;confirm.disabled=cancel.disabled=true;selectionToggle.disabled=true;
+      const current=state?.projectId || resumeId;
+      const result=await AtelierData.deleteConversations(items.map(p=>p.id));
+      result.deleted.forEach(id=>selectedHistory.delete(id));
+      deletingHistory=false;selectionToggle.disabled=false;dialog.close();
+      if(!result.failed.length)selectingHistory=false;
+      if(result.deleted.includes(current))newProject();
+      renderHistory();
+      selectionStatus.textContent=`${result.deleted.length} conversation(s) supprimée(s).`+(result.failed.length?` ${result.failed.length} échec(s) : ${result.failed[0].message} Les conversations concernées restent sélectionnées.`:'');
+    });
+    dialog.showModal();cancel.focus();
+  }
+
+  function confirmDelete(p) {
+    const name = p.name || "Nouveau projet";
+    const feedback = $("#conversation-delete-feedback");
+    feedback.hidden = true;
+    feedback.textContent = "";
+    const cancel = h("button", { type: "button", class: "btn btn-outline btn-small" }, "Annuler");
+    const confirm = h("button", { type: "button", class: "btn btn-small history-delete-confirm" }, "Supprimer");
+    const error = h("p", { class: "history-menu-error", role: "alert", hidden: true });
+    menu.replaceChildren(h("div", { class: "history-menu-confirm" },
+      h("p", { class: "history-menu-question" }, `Supprimer « ${name} » ?`),
+      h("p", { class: "history-menu-note" }, "La conversation sera définitivement effacée."),
+      error,
+      h("div", { class: "history-menu-actions" }, cancel, confirm)));
+    cancel.addEventListener("click", () => closeMenu({ focus: true }));
+    confirm.addEventListener("click", async () => {
+      if (deletingConversation) return;
+      deletingConversation = true;
+      confirm.disabled = cancel.disabled = true;
+      try {
+        await AtelierData.deleteConversation(p.id);
+      } catch (e) {
+        error.textContent = e.message;
+        error.hidden = false;
+        confirm.disabled = cancel.disabled = false;
+        positionMenu();
+        return;
+      } finally {
+        deletingConversation = false;
+      }
+      closeMenu();
+      if (p.id === (state?.projectId || resumeId)) newProject(); // the open conversation is gone
+      else renderHistory();
+      feedback.hidden = false;
+      feedback.textContent = `La conversation « ${name} » a été supprimée.`;
+    });
+    positionMenu();
+    cancel.focus();
+  }
+
+  function toggleSearch(open) {
+    searchBox.hidden = !open;
+    searchBtn.setAttribute("aria-expanded", String(open));
+    if (open) searchInput.focus();
+    else if (searchInput.value) { searchInput.value = ""; renderHistory(); }
+  }
+  searchBtn.addEventListener("click", () => toggleSearch(searchBox.hidden));
+  searchInput.addEventListener("input", renderHistory);
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); toggleSearch(false); searchBtn.focus(); }
+  });
+
+  /* Open / close the history.
+     Large screens: the panel is beside the page and can be folded away (remembered).
+     Small screens: it slides over the page and closes after a choice. */
+  const COLLAPSED_KEY = "atelierHistoryCollapsed";
+  const small = window.matchMedia("(max-width: 960px)");
+  const isOpen = () => (small.matches
+    ? document.body.classList.contains("history-open")
+    : !document.body.classList.contains("history-collapsed"));
+
+  function setHistoryOpen(open, { focus = false } = {}) {
+    if (small.matches) {
+      document.body.classList.toggle("history-open", open);
+      historyBackdrop.hidden = !open;
+    } else {
+      document.body.classList.toggle("history-collapsed", !open);
+      try { localStorage.setItem(COLLAPSED_KEY, open ? "0" : "1"); } catch (_) { /* storage blocked */ }
+    }
+    historyOpenBtn.setAttribute("aria-expanded", String(open));
+    if (focus) (open ? $("#history-new") : historyOpenBtn).focus();
+  }
+  // after choosing a conversation on a small screen, back to the chat
+  function closeHistory() { if (small.matches && isOpen()) setHistoryOpen(false); }
+
+  try { document.body.classList.toggle("history-collapsed", localStorage.getItem(COLLAPSED_KEY) === "1"); } catch (_) { /* storage blocked */ }
+  historyOpenBtn.setAttribute("aria-expanded", String(isOpen()));
+  small.addEventListener("change", () => {
+    document.body.classList.remove("history-open");
+    historyBackdrop.hidden = true;
+    historyOpenBtn.setAttribute("aria-expanded", String(isOpen()));
+  });
+
+  historyOpenBtn.addEventListener("click", () => setHistoryOpen(true, { focus: true }));
+  $("#history-close").addEventListener("click", () => setHistoryOpen(false, { focus: true }));
+  historyBackdrop.addEventListener("click", () => setHistoryOpen(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeHistory(); });
+  $("#history-new").addEventListener("click", newProject);
 
   start();
 })();

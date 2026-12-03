@@ -1,0 +1,4 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const c={window:{}};vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/brief-import.js'),'utf8'),c);const B=c.window.AtelierBriefImport;
+test('documents at and below the size boundary are accepted; the next byte is refused',()=>{for(const size of [1,B.MAX_BYTES-1,B.MAX_BYTES])assert.equal(B.validateFile({name:'brief.pdf',size}),null);assert.equal(B.validateFile({name:'brief.pdf',size:B.MAX_BYTES+1}),'Fichier trop volumineux : 10 Mo maximum.');});
+test('image size is checked before decoding and empty files are refused',()=>{assert.equal(B.validateSize({name:'board.jpg',size:B.MAX_BYTES+1}),'Fichier trop volumineux : 10 Mo maximum.');assert.equal(B.validateSize({name:'board.jpg',size:0}),'Ce fichier est vide.');assert.equal(B.validateSize({name:'board.jpg',size:B.MAX_BYTES}),null);});

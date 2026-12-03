@@ -18,14 +18,16 @@
   /* ---------------- Personalisation ---------------- */
   document.querySelectorAll("[data-first-name]").forEach((el) => { el.textContent = session.firstName; });
 
-  const mode = AtelierStore.projects().length || AtelierStore.deletedProjects().length ? "client" : "new";
+  const Store = window.AtelierStore;
+  const activeProjects = () => Store.projects().filter((p) =>
+    !Store.isConversation(p) || AtelierData.canDeleteConversation(p));
+  const mode = activeProjects().length || Store.deletedProjects().length ? "client" : "new";
   document.querySelectorAll("[data-mode]").forEach((element) => {
     element.hidden = element.dataset.mode !== mode;
   });
   /* ---------------- Projects & orders (rendered from data) ----------------
      Store.listProjects() merges the sample projects and the saved ones BY ID
      (saved version wins), so a resumed sample project appears only once. */
-  const Store = window.AtelierStore;
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -128,10 +130,12 @@
       foot.append(restore);
     } else {
       const actions = el("div", "project-card-actions");
-      const remove = el("button", "project-delete", "Supprimer");
+      const conversation = AtelierData.canDeleteConversation(p);
+      const label = conversation ? "Supprimer" : "Mettre à la corbeille";
+      const remove = el("button", "project-delete", label);
       remove.type = "button";
-      remove.setAttribute("aria-label", `Supprimer le projet ${p.name}`);
-      remove.addEventListener("click", () => confirmDelete(p));
+      remove.setAttribute("aria-label", `${label} « ${p.name} »`);
+      remove.addEventListener("click", () => confirmDelete(p, conversation));
       actions.append(action, remove);
       foot.append(actions);
     }
@@ -148,7 +152,7 @@
 
   function renderLists() {
     projectList.textContent = "";
-    [...Store.listProjects(), ...Store.deletedProjects()].forEach((p) => {
+    [...activeProjects(), ...Store.deletedProjects()].forEach((p) => {
       const card = projectCard(p);
       if (card.dataset.state !== currentFilter) card.classList.add("is-gone", "is-filtered-out");
       projectList.append(card);
@@ -202,6 +206,9 @@
   const feedback = document.getElementById("projects-feedback");
   const deleteDialog = document.getElementById("delete-project-dialog");
   const deleteTitle = document.getElementById("delete-project-name");
+  const deleteHeading = document.getElementById("delete-project-title");
+  const deleteDescription = document.getElementById("delete-project-description");
+  const trashDescription = deleteDescription.textContent;
   const deleteError = document.getElementById("delete-project-error");
   const deleteConfirm = document.getElementById("delete-project-confirm");
   const deleteCancel = document.getElementById("delete-project-cancel");
@@ -213,9 +220,12 @@
     updateCounts();
     applyFilter(currentFilter);
   }
-  function confirmDelete(project) {
-    selectedProject = project;
+  function confirmDelete(project, conversation) {
+    selectedProject = { project, conversation };
     deleteTitle.textContent = project.name;
+    deleteHeading.textContent = conversation ? "Supprimer cette conversation ?" : "Mettre ce projet à la corbeille ?";
+    deleteDescription.textContent = conversation ? "La conversation sera définitivement effacée." : trashDescription;
+    deleteConfirm.textContent = conversation ? "Supprimer" : "Mettre à la corbeille";
     deleteError.textContent = "";
     deleteDialog.showModal();
     deleteCancel.focus();
@@ -223,17 +233,21 @@
   deleteCancel.addEventListener("click", () => { if (!deleting) deleteDialog.close(); });
   deleteDialog.addEventListener("cancel", (event) => { if (deleting) event.preventDefault(); });
   deleteConfirm.addEventListener("click", async () => {
-    if (deleting || !selectedProject) return;
+    if (deleting || !deleteDialog.open || !selectedProject) return;
+    const { project, conversation } = selectedProject;
     deleting = true;
     deleteConfirm.disabled = deleteCancel.disabled = true;
     try {
-      await Store.deleteProject(selectedProject.id);
+      if (conversation) await AtelierData.deleteConversation(project.id);
+      else await Store.deleteProject(project.id);
       deleteDialog.close();
       refreshProjects();
-      feedback.textContent = `Le projet « ${selectedProject.name} » a été placé dans la corbeille. Vous pouvez le restaurer.`;
+      feedback.textContent = conversation
+        ? `La conversation « ${project.name} » a été supprimée.`
+        : `Le projet « ${project.name} » a été placé dans la corbeille. Vous pouvez le restaurer.`;
       chips.find((chip) => chip.dataset.filter === currentFilter)?.focus();
-    } catch {
-      deleteError.textContent = "Impossible de supprimer le projet. Rechargez la page et réessayez.";
+    } catch (error) {
+      deleteError.textContent = conversation ? error.message : "Impossible de mettre le projet à la corbeille. Rechargez la page et réessayez.";
     } finally {
       deleting = false;
       deleteConfirm.disabled = deleteCancel.disabled = false;
