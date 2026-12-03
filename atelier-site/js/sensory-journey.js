@@ -2,7 +2,7 @@
 window.AtelierSensoryJourney = (() => {
   const M=window.AtelierSensoryModel;
   const sessions=new WeakMap();
-  const titles={3:['Racontez-moi','Décrivez-moi votre idée, même si elle est encore floue.'],4:['La saison','Si votre création était une saison, laquelle serait-elle ?'],5:['L’écoute','Quels sons se rapprochent de l’impression que vous cherchez ?'],6:['Son caractère','Quel caractère imaginez-vous pour votre création ?'],7:['Le podium','Quelles expériences gourmandes vous inspirent le plus ?'],8:['Votre moment cocooning','Dans quels moments imaginez-vous votre création ?'],9:['Pour préparer la suite','Précisons votre projet, puis relisons votre brief.'],10:['La révélation','Voici les références d’inspiration à explorer.'],11:['La suite','Préparons la suite de votre projet.']};
+  const titles={3:['Racontez-moi','Décrivez-moi votre idée, même si elle est encore floue.'],4:['La saison','Si votre création était une saison, laquelle serait-elle ?'],5:['L’écoute','Quels sons se rapprochent de l’impression que vous cherchez ?'],6:['Son caractère','Quel caractère imaginez-vous pour votre création ?'],7:['Le podium','Quelles expériences gourmandes vous inspirent le plus ?'],8:['Votre moment cocooning','Dans quels moments imaginez-vous votre création ?'],9:['Pour préparer la suite','Précisons votre projet, puis relisons votre brief.'],10:['La révélation','Votre recommandation, composée pour vous.'],11:['La suite','Préparons la suite de votre projet.'],12:['Merci','Merci !']};
   function node(tag,text,cls) { const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el; }
   function button(text,fn,cls='sensory-button') { const el=node('button',text,cls);el.type='button';el.addEventListener('click',fn);return el; }
   // options.page: first screen shown (4 when « Racontez-moi » comes from js/welcome.js),
@@ -24,11 +24,11 @@ window.AtelierSensoryJourney = (() => {
     const content=node('div',undefined,'sensory-content'),live=node('p','', 'sensory-status');live.setAttribute('role','status');
     const nav=node('nav',undefined,'sensory-nav');nav.setAttribute('aria-label','Navigation du questionnaire');
     // « ← Retour » sits at the top of every screen, where « ← Changer de produit » was
-    const back=button('← Retour',()=>{if(page===first){panel.remove();root.classList.remove('is-sensory');heading.innerHTML=savedTitle;if(oldEyebrow)oldEyebrow.textContent=savedEyebrow;root.querySelector('.welcome-progress')?.setAttribute('aria-valuenow','45');onBack();}else go(page-1);},'products-back sensory-back');
+    const back=button('← Retour',()=>{if(page===9&&reviewing){reviewing=false;render(true);}else if(page===first){clearInterval(waitTimer);panel.remove();root.classList.remove('is-sensory');heading.innerHTML=savedTitle;if(oldEyebrow)oldEyebrow.textContent=savedEyebrow;root.querySelector('.welcome-progress')?.setAttribute('aria-valuenow','45');onBack();}else go(page-1);},'products-back sensory-back');
     panel.append(back,content,live,nav); // the « Mon carnet » summary is no longer shown
     const changed=()=>{M.touch(state);notebookText.textContent=M.summary(state);};
     const say=text=>{live.textContent=text;};
-    function go(next) { stopSound();controller?.abort();controller=null;page=next;render(true); }
+    function go(next) { stopSound();clearInterval(waitTimer);controller?.abort();controller=null;page=next;render(true); }
     function input(label,value,onInput,{multiline=false,placeholder='',type='text'}={}) { const wrap=node('label',label,'sensory-field');const field=document.createElement(multiline?'textarea':'input');field.value=value;field.placeholder=placeholder;if(!multiline)field.type=type;if(multiline)field.rows=4;field.maxLength=12000;field.addEventListener('input',()=>{onInput(field.value);changed();});wrap.append(field);return wrap; }
     function help(title,text) { const d=node('details',undefined,'sensory-help');d.append(node('summary',title),node('p',text));return d; }
     function cards(items,selected,choose,{carousel=false}={}) { const grid=node('div',undefined,carousel?'sensory-cards sensory-carousel':'sensory-cards');items.forEach(item=>{const b=button('',()=>choose(item.id),'sensory-card');b.setAttribute('aria-pressed',String(selected.includes(item.id)));if(item.image){const img=node('img');img.src=item.image;img.alt='';img.loading='lazy';b.append(img);}b.append(node('strong',item.name),node('span',item.description));grid.append(b);});return grid; }
@@ -41,10 +41,10 @@ window.AtelierSensoryJourney = (() => {
       content.replaceChildren();nav.replaceChildren();say('');
       if(oldEyebrow)oldEyebrow.textContent=`Écran ${page} · ${titles[page][0]}`;
       heading.textContent=titles[page][1];
-      const percent=Math.round(45+(page-3)*55/8);
+      const percent=Math.min(100,Math.round(45+(page-3)*55/8));back.hidden=page===12;root.classList.toggle('is-thanks',page===12);
       const progress=root.querySelector('.welcome-progress');progress?.setAttribute('aria-valuenow',String(percent));root.style.setProperty('--sensory-progress',`${percent}%`);
       notebookText.textContent=M.summary(state);
-      if(page===3) storyScreen();if(page===4) seasonScreen();if(page===5)soundScreen();if(page===6)characterScreen();if(page===7)podiumScreen();if(page===8)momentScreen();if(page===9)businessScreen();if(page===10)revealScreen();if(page===11)nextScreen();
+      if(page===3) storyScreen();if(page===4) seasonScreen();if(page===5)soundScreen();if(page===6)characterScreen();if(page===7)podiumScreen();if(page===8)momentScreen();if(page===9)businessScreen();if(page===10)revealScreen();if(page===11)nextScreen();if(page===12)thanksScreen();
       if(page<9)nav.append(button('Continuer →',()=>go(page+1),'sensory-button sensory-primary')); // one action only: Continuer
       nav.hidden=!nav.children.length;
       if(!fresh){root.scrollTop=top;const carousel=content.querySelector('.sensory-carousel');if(carousel)carousel.scrollLeft=across;if(focused>=0)content.querySelectorAll('button,input')[focused]?.focus({preventScroll:true});return;}
@@ -75,31 +75,183 @@ window.AtelierSensoryJourney = (() => {
         item.append(pick,listen);grid.append(item);});
       content.append(grid,node('p','Enregistrements sonores · aucune lecture automatique.','sensory-note'));}
     function characterScreen(){content.append(node('p','Déplacez seulement les curseurs qui vous parlent. Un curseur non utilisé reste « À définir ».'));M.axes.forEach(a=>{const group=node('div',undefined,'sensory-axis'),label=node('label',`${a.left} — ${a.right}`),range=node('input');range.type='range';range.min='0';range.max='100';range.value=state.character[a.id]??50;range.setAttribute('aria-label',`${a.left} — ${a.right}`);range.setAttribute('aria-valuetext',state.character[a.id]===null?'À définir':`${range.value} sur 100`);const out=node('output',state.character[a.id]===null?'À définir':`${state.character[a.id]} / 100`);range.addEventListener('input',()=>{state.character[a.id]=Number(range.value);range.setAttribute('aria-valuetext',`${range.value} sur 100`);changed();out.textContent=`${range.value} / 100`;});label.append(range);group.append(label,out,help('Que signifie ce repère ?',a.help));content.append(group);});}
-    function podiumScreen(){content.append(node('p','Sélectionnez jusqu’à trois inspirations, dans votre ordre de préférence. Vous pouvez les déplacer ou utiliser les flèches.'));content.append(cards(M.foods,state.podium,id=>{if(!M.toggle(state,'podium',id,3))say('Trois inspirations au maximum.');else render();}));const list=node('ol',undefined,'sensory-ranking');let dragged=null;state.podium.forEach((id,i)=>{const li=node('li',`${i+1}. ${M.find(M.foods,id).name}`);li.draggable=true;li.addEventListener('dragstart',()=>dragged=id);li.addEventListener('dragover',e=>e.preventDefault());li.addEventListener('drop',e=>{e.preventDefault();if(!dragged||dragged===id)return;const from=state.podium.indexOf(dragged),to=state.podium.indexOf(id);state.podium.splice(from,1);state.podium.splice(to,0,dragged);changed();render();});const up=button('↑',()=>{M.move(state,id,-1);render();}),down=button('↓',()=>{M.move(state,id,1);render();});up.disabled=i===0;down.disabled=i===state.podium.length-1;up.setAttribute('aria-label','Monter '+M.find(M.foods,id).name);down.setAttribute('aria-label','Descendre '+M.find(M.foods,id).name);li.append(up,down);list.append(li);});content.append(list);}
+    function podiumScreen(){content.append(node('p','Sélectionnez jusqu’à trois inspirations, dans votre ordre de préférence. Vous pouvez les déplacer ou utiliser les flèches.'));const podium=cards(M.foods,state.podium,id=>{if(!M.toggle(state,'podium',id,3))say('Trois inspirations au maximum.');else render();});podium.classList.add('sensory-podium');content.append(podium);const list=node('ol',undefined,'sensory-ranking');let dragged=null;state.podium.forEach((id,i)=>{const li=node('li',`${i+1}. ${M.find(M.foods,id).name}`);li.draggable=true;li.addEventListener('dragstart',()=>dragged=id);li.addEventListener('dragover',e=>e.preventDefault());li.addEventListener('drop',e=>{e.preventDefault();if(!dragged||dragged===id)return;const from=state.podium.indexOf(dragged),to=state.podium.indexOf(id);state.podium.splice(from,1);state.podium.splice(to,0,dragged);changed();render();});const up=button('↑',()=>{M.move(state,id,-1);render();}),down=button('↓',()=>{M.move(state,id,1);render();});up.disabled=i===0;down.disabled=i===state.podium.length-1;up.setAttribute('aria-label','Monter '+M.find(M.foods,id).name);down.setAttribute('aria-label','Descendre '+M.find(M.foods,id).name);li.append(up,down);list.append(li);});content.append(list);}
     function momentScreen(){content.append(node('p','Choisissez jusqu’à deux moments. Faites défiler les scènes.'));content.append(cards(M.moments,state.moments,id=>{if(!M.toggle(state,'moments',id,2))say('Deux moments au maximum.');else render();},{carousel:true}));}
     function businessScreen(){
-      if(!reviewing){
-        content.append(chips('À qui destinez-vous ce produit ? (deux choix maximum)',['18–30 ans','30–50 ans','50 ans et plus','Tout le monde','À définir'],state.business.target,value=>{const list=state.business.target;if(value==='À définir'){state.business.target=['À définir'];}else {const i=list.indexOf(value);if(i>=0)list.splice(i,1);else{if(list.filter(v=>v!=='À définir').length>=2){say('Deux publics au maximum.');return;}state.business.target=list.filter(v=>v!=='À définir').concat(value);}}changed();render();},true));
-        [['positioning','Quel positionnement ?',['Accessible','Milieu de gamme','Haut de gamme','À définir']],['market','Quel marché ?',['France','Europe','Autre marché','À définir']],['production','Quantité annuelle de produits finis ?',['Moins de 1 000 unités','1 000 à 5 000 unités','Plus de 5 000 unités','À définir']]].forEach(([key,label,values])=>content.append(chips(label,values,state.business[key],v=>{state.business[key]=v;changed();render();})));
-        content.append(input('Pays ou marché précis (facultatif)',state.business.market,v=>state.business.market=v),input('Lancement envisagé',state.business.launch,v=>state.business.launch=v,{placeholder:'Ex. : septembre 2027, ou à définir'}),input('Senteurs à éviter',state.exclusions,v=>state.exclusions=v,{placeholder:'Ex. : pas de vanille, aucune, ou à définir'}),input('Exigences et contraintes à faire vérifier',state.requirements,v=>state.requirements=v,{multiline:true,placeholder:'Budget, origine des ingrédients, support, contraintes de votre marque…'}));
-        content.append(node('p','Aucun goût n’est déduit de l’âge du public. Les quantités concernent le produit fini, pas la quantité de fragrance.','sensory-note'),button('Relire mon brief →',()=>{reviewing=true;render();},'sensory-button sensory-primary'));
-      }else{
-        content.append(node('h3',state.provisional?'Votre brief provisoire':'Votre brief à confirmer'),node('p','Les informations inconnues restent « À définir ». Relisez notamment la direction olfactive : les scènes choisies ne suffisent pas à la déduire.'));
-        content.append(input('Votre direction olfactive',state.direction,v=>{state.direction=v;state.directionEdited=true;},{multiline:true,placeholder:'Ex. : une vanille boisée discrète, sans note de caramel'}));
-        const suggestion=M.suggestions(state);if(suggestion)content.append(help('Pistes suggérées par vos choix · à interpréter',suggestion+' · Ce sont des hypothèses, pas des préférences validées.'));
-        const recap=node('pre',M.summary(state),'sensory-recap');content.append(recap);content.querySelector('textarea').addEventListener('input',()=>recap.textContent=M.summary(state));
-        content.append(button('Modifier',()=>{reviewing=false;render();}),button('Confirmer mon brief',()=>{M.confirm(state);go(10);},'sensory-button sensory-primary'));
-      }
+      if(reviewing){briefScreen();return;}
+      content.append(chips('À qui destinez-vous ce produit ? (deux choix maximum)',['18–30 ans','30–50 ans','50 ans et plus','Tout le monde','À définir'],state.business.target,value=>{const list=state.business.target;if(value==='À définir'){state.business.target=['À définir'];}else {const i=list.indexOf(value);if(i>=0)list.splice(i,1);else{if(list.filter(v=>v!=='À définir').length>=2){say('Deux publics au maximum.');return;}state.business.target=list.filter(v=>v!=='À définir').concat(value);}}changed();render();},true));
+      [['positioning','Quel positionnement ?',['Accessible','Milieu de gamme','Haut de gamme','À définir']],['market','Quel marché ?',['France','Europe','Autre marché']],['production','Quantité annuelle de produits finis ?',['Moins de 1 000 unités','1 000 à 5 000 unités','Plus de 5 000 unités','À définir']]].forEach(([key,label,values])=>content.append(chips(label,values,state.business[key],v=>{state.business[key]=v;changed();render();})));
+      content.append(input('Lancement envisagé',state.business.launch,v=>state.business.launch=v,{placeholder:'Ex. : septembre 2027, ou à définir'}),input('Senteurs à éviter',state.exclusions,v=>state.exclusions=v,{placeholder:'Ex. : pas de vanille, aucune, ou à définir'}),input('Exigences et contraintes à faire vérifier',state.requirements,v=>state.requirements=v,{multiline:true,placeholder:'Budget, origine des ingrédients, support, contraintes de votre marque…'}));
+      content.append(node('p','Aucun goût n’est déduit de l’âge du public. Les quantités concernent le produit fini, pas la quantité de fragrance.','sensory-note'),button('Voir mon brief →',()=>{reviewing=true;render(true);},'sensory-button sensory-primary'));
     }
-    async function retrieve(){if(controller)return;if(!M.approved(state)){say('Confirmez votre brief avant la recherche.');return;}const active=new AbortController();controller=active;const revision=state.revision;const timer=setTimeout(()=>active.abort(),180000);const search=content.querySelector('[data-search]');if(search){search.disabled=true;search.textContent='Recherche en cours…';}say('Recherche dans le catalogue avec le modèle…');
-      try{const body=M.payload(state),base=window.AtelierConfig?.chatUrl||window.AtelierRuntime?.chatUrl;if(!base)throw Error('Adresse du RAG non configurée.');const response=await fetch(base.replace(/\/$/,'')+'/atelier/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:active.signal});if(!response.ok)throw Error(`Le RAG a répondu ${response.status}.`);const turn=await response.json();if(page!==10||revision!==state.revision)return;const returned=Array.isArray(turn.blends)?turn.blends:[];state.references=M.references(state,returned).slice(0,3);render();if(!state.references.length)say(returned.length?'Les références reçues contredisent des exclusions visibles dans leurs fiches : elles ont été écartées. Vous pouvez modifier le brief ou préparer un échange avec un expert.':turn.message||'Aucune référence reçue. Précisez votre direction ou préparez le brief pour un expert.');else say(`${state.references.length} référence(s) reçue(s). ${returned.length>state.references.length?'Des fiches mentionnant une note exclue ont été écartées.':''}`);}
-      catch(e){if(page===10&&controller===active)say(e.name==='AbortError'?'La recherche n’a pas abouti dans le délai prévu. Votre brief est conservé.':e.message);}finally{clearTimeout(timer);if(controller===active)controller=null;if(search?.isConnected){search.disabled=false;search.textContent='Rechercher les références';}}
+    // screen 9, second part: the whole journey assembled in one sentence (what the
+    // recommendation engine reads); once the client validates it, the brief appears
+    function briefScreen(){
+      if(oldEyebrow)oldEyebrow.textContent='Écran 9 · Votre projet';
+      heading.textContent='Avons-nous bien compris votre projet ?';
+      // not rewritten by the client: follows the latest answers
+      if(!state.sentenceEdited&&state.sentence!==M.sentence(state))state.sentence=M.sentence(state);
+      const locked=M.approved(state);
+      content.append(node('p',locked?'Merci ! Voici le récapitulatif de votre parcours.':'Voici votre projet tel que nous l’avons compris, en quelques mots. S’il manque une nuance, ajustez le texte librement, puis validez.'));
+      const card=node('figure',undefined,'brief-sentence'+(locked?' is-locked':''));
+      const field=node('textarea','', 'brief-quote');field.value=state.sentence;field.rows=3;field.maxLength=2000;field.readOnly=locked;field.setAttribute('aria-label','Votre projet en quelques mots');
+      const grow=()=>{field.style.height='auto';field.style.height=field.scrollHeight+'px';};
+      const validate=button('Oui, c’est bien ça',()=>{if(field.value.trim().length<3){say('Écrivez au moins quelques mots.');field.focus();return;}state.sentence=field.value.trim();M.confirm(state);render();say('C’est noté. Votre brief est prêt.');content.querySelector('.brief-recap')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});},'sensory-button sensory-primary');
+      field.addEventListener('input',()=>{state.sentence=field.value;state.sentenceEdited=true;M.touch(state);grow();validate.disabled=field.value.trim().length<3;});
+      const foot=node('figcaption',undefined,'brief-sentence-foot');foot.append(node('small','Votre projet, en quelques mots','brief-eyebrow'));
+      card.append(field,foot);content.append(card);requestAnimationFrame(grow);
+      const actions=node('div',undefined,'brief-actions');
+      if(locked)actions.append(button('Modifier le texte',()=>{M.touch(state);render();const f=content.querySelector('.brief-quote');f?.focus({preventScroll:true});f?.setSelectionRange(f.value.length,f.value.length);},'sensory-text-button'));
+      else{actions.append(validate);if(state.sentenceEdited)actions.append(button('Revenir au texte d’origine',()=>{state.sentenceEdited=false;state.sentence=M.sentence(state);M.touch(state);render();},'sensory-text-button'));}
+      content.append(actions);
+      if(!locked)return;
+      content.append(recap());
+      const cta=node('div',undefined,'brief-cta');
+      cta.append(button('Voir ma recommandation →',()=>{failed=null;go(10);},'sensory-button sensory-primary brief-go'),button('Modifier mes réponses',()=>{reviewing=false;render(true);},'sensory-text-button'));
+      content.append(cta);
     }
-    function revealScreen(){content.append(node('p','Références d’inspiration du catalogue expérimental. Ce ne sont pas des assemblages Givaudan disponibles à la commande. Compatibilité, certifications et disponibilité restent à vérifier.'));
-      if(!M.approved(state)){content.append(button('Revenir au brief',()=>{reviewing=true;go(9);}));return;}
-      if(!state.references.length){const search=button('Rechercher les références',retrieve,'sensory-button sensory-primary');search.dataset.search='';content.append(search);}
-      state.references.forEach((ref,i)=>{const card=node('article',undefined,'sensory-reference');card.append(node('small',`Piste ${i+1} · ${ref.family||'À explorer'}`),node('h3',ref.name||ref.id),node('p','Pourquoi cette piste ? '+(ref.partialMatch?'Correspondance partielle selon le moteur. ':'Le moteur la rapproche de votre direction. ')+'Comparez ses notes à votre brief ; leur adéquation reste à confirmer.'),node('small','Fiche du catalogue · langue d’origine'),node('p',ref.description||'Description non fournie.'));['top','heart','base'].forEach((key,j)=>{if(ref[key]?.length)card.append(node('p',`${['Tête','Cœur','Fond'][j]} : ${Array.isArray(ref[key])?ref[key].join(', '):ref[key]}`));});const id=String(ref.id||i);card.append(button(state.selected.includes(id)?'✓ Référence retenue':'Retenir cette inspiration',()=>{state.selected=state.selected.includes(id)?state.selected.filter(v=>v!==id):state.selected.concat(id);render();}));content.append(card);});
-      content.append(button('Modifier le brief',()=>{reviewing=true;go(9);}),button(state.selected.length?'Préparer la suite →':'Continuer avec mon brief seulement →',()=>go(11),'sensory-button sensory-primary'));
+    // the brief: every answer of the journey, in order; unknown answers stay « À définir »
+    function recap(){
+      const box=node('section',undefined,'brief-recap'),head=node('header',undefined,'brief-recap-head');
+      head.append(node('small','Récapitulatif de votre parcours','brief-eyebrow'),node('h3','Votre brief'));
+      const list=node('dl',undefined,'brief-list');
+      const names=(items,ids)=>ids.map(id=>M.find(items,id)?.name).filter(Boolean).join(', ');
+      const row=(label,value,wide=false)=>{const item=node('div',undefined,'brief-item'+(wide?' is-wide':'')),text=typeof value==='string'?value.trim():value;item.append(node('dt',label));const dd=node('dd');if(text instanceof Node)dd.append(text);else{dd.textContent=text||'À définir';if(!text)dd.className='is-unknown';}item.append(dd);list.append(item);};
+      const ctx=state.context;
+      row('Projet',[ctx.category,ctx.domain].filter(Boolean).join(' · '));
+      row('Votre histoire',state.story,true);
+      row('Saisons',names(M.seasons,state.seasons));
+      row('Évocations sonores',names(M.sounds,state.sounds));
+      const known=M.axes.filter(a=>state.character[a.id]!==null);
+      if(known.length){const scales=node('div',undefined,'brief-scales');known.forEach(a=>{const s=node('div',undefined,'brief-scale');const track=node('span',undefined,'brief-track');track.style.setProperty('--at',`${state.character[a.id]}%`);track.setAttribute('aria-label',`${a.left} — ${a.right} : ${state.character[a.id]} sur 100`);track.setAttribute('role','img');s.append(node('span',a.left),track,node('span',a.right));scales.append(s);});row('Caractère',scales,true);}
+      else row('Caractère','');
+      row('Podium gourmand',state.podium.map((id,i)=>`${i+1}. ${M.find(M.foods,id)?.name}`).join('   '));
+      row('Moments',names(M.moments,state.moments));
+      row('Public visé',state.business.target.join(', '));
+      row('Positionnement',state.business.positioning);
+      row('Marché',state.business.market);
+      row('Quantité annuelle',state.business.production);
+      row('Lancement envisagé',state.business.launch);
+      row('À éviter',state.exclusions);
+      row('Exigences à vérifier',state.requirements,true);
+      box.append(head,list,node('p','Les images et les sons sont des inspirations. Compatibilité, formulation et disponibilité restent à vérifier avec un parfumeur.','sensory-note'));
+      return box;
+    }
+    // screen 10: the recommendation engine (POST /recommend through server.py) reads the validated sentence
+    let failed=null,waitTimer=null;
+    async function retrieve(){
+      if(controller)return;
+      const active=new AbortController();controller=active;failed=null;const revision=state.revision;
+      // a little longer than server.py (300 s), so its own message arrives first
+      const timer=setTimeout(()=>active.abort(),330000);
+      try{
+        const response=await fetch('/sensory/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:M.query(state)}),signal:active.signal});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok)throw Error(data.detail||`Le moteur de recommandation a répondu ${response.status}.`);
+        if(revision!==state.revision)return;
+        const items=(Array.isArray(data.recommendations)?data.recommendations:[]).map((r,i)=>({id:String(r.name||i),name:String(r.name||`Piste ${i+1}`),description:r.description||'',family:r.family||'',character:r.character||[],seasons:r.seasons||[],times:r.times_of_day||[],top:r.top_notes||[],heart:r.heart_notes||[],base:r.base_notes||[]}));
+        const kept=M.references(state,items);
+        state.references=kept;state.recommendation={answer:String(data.answer||''),criteria:data.criteria||{},removed:items.length-kept.length};
+      }catch(e){if(controller===active)failed=e.name==='AbortError'?'Le moteur n’a pas répondu dans le délai prévu. Votre brief est conservé : vous pouvez réessayer.':e.message;}
+      finally{clearTimeout(timer);if(controller===active){controller=null;if(page===10)render(true);}}
+    }
+    const plain=text=>String(text||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+    // the engine's answer: an introduction, then « 1. **Name** : why »; each « why » goes on its card
+    function readAnswer(text){
+      const clean=t=>t.replace(/\*\*/g,'').replace(/\s+/g,' ').trim();
+      const parts=('\n'+text).split(/\n\s*\d+[.)]\s+/);const intro=clean(parts.shift()||'').replace(/\s*:$/,'.');const why={};
+      parts.forEach(part=>{const m=part.match(/^\*\*(.+?)\*\*\s*[:–-]?\s*([\s\S]*)$/);if(m)why[plain(m[1])]=clean(m[2]);});
+      return {intro:Object.keys(why).length?intro:clean(text),why};
+    }
+    // the client's first name (Supabase profile); none in the preview, nor the « Client » placeholder
+    const clientName=()=>{const n=window.AtelierSession?.get?.()?.firstName;return n&&n!=='Client'?n:'';};
+    function revealScreen(){
+      clearInterval(waitTimer);
+      if(!M.approved(state)){content.append(node('p','Validez d’abord votre projet à l’étape précédente.'),button('Revenir à mon brief',()=>{reviewing=true;go(9);},'sensory-button sensory-primary'));return;}
+      if(state.recommendation){results();return;}
+      if(failed&&!controller){content.append(node('p',failed,'reveal-error'));const a=node('div',undefined,'brief-actions');a.append(button('Réessayer',()=>{retrieve();render(true);},'sensory-button sensory-primary'),button('Modifier mon projet',()=>{reviewing=true;go(9);},'sensory-text-button'));content.append(a);return;}
+      if(!controller)retrieve();
+      heading.textContent=clientName()?`${clientName()}, votre sélection se prépare.`:'Votre sélection se prépare.';
+      const wait=node('div',undefined,'reveal-wait');wait.setAttribute('role','status');
+      const orb=node('div',undefined,'reveal-orb');orb.setAttribute('aria-hidden','true');orb.append(node('i'),node('i'),node('i'),node('b'));
+      const lines=['Nous relisons votre projet…','Nous retrouvons vos saisons, vos moments et votre caractère…','Nous parcourons le catalogue de parfums…','Nous comparons les notes de tête, de cœur et de fond…','Nous composons votre recommandation…'];
+      const line=node('p',lines[0],'reveal-wait-line'),clock=node('span','0 s','reveal-clock');
+      wait.append(orb,line,node('p','Cela peut prendre quelques minutes. Vous pouvez rester sur cette page.','reveal-wait-note'),clock);
+      const quote=node('blockquote',M.query(state),'reveal-quote');
+      content.append(wait,quote);
+      const started=Date.now();let n=0;
+      waitTimer=setInterval(()=>{if(!wait.isConnected){clearInterval(waitTimer);return;}const s=Math.round((Date.now()-started)/1000);clock.textContent=s<60?`${s} s`:`${Math.floor(s/60)} min ${String(s%60).padStart(2,'0')} s`;if(s>0&&s%7===0&&n<lines.length-1){line.classList.remove('is-in');void line.offsetWidth;line.textContent=lines[++n];line.classList.add('is-in');}},1000);
+    }
+    function results(){
+      const {answer,removed}=state.recommendation,told=readAnswer(answer);
+      heading.textContent=clientName()?`${clientName()}, voici les parfums qui vous ressemblent.`:'Voici les parfums qui vous ressemblent.';
+      if(!state.references.length){content.append(node('p',removed?'Les parfums proposés contenaient une senteur que vous souhaitez éviter : ils ont été écartés. Modifiez votre projet pour relancer la recherche.':'Aucun parfum n’a été proposé pour ce projet. Précisez-le, puis relancez la recherche.','reveal-error'));}
+      const grid=node('div',undefined,'reveal-cards');
+      state.references.forEach((ref,i)=>{
+        const card=node('article',undefined,'reveal-card'+(i===0?' is-first':''));card.style.setProperty('--i',i);
+        const id=ref.id,kept=state.selected.includes(id);if(kept)card.classList.add('is-kept');
+        const text=node('div',undefined,'reveal-card-text');
+        text.append(node('small',`N° ${String(i+1).padStart(2,'0')}${ref.family?' · '+ref.family:''}`,'reveal-card-eyebrow'),node('h3',ref.name));
+        const why=told.why[plain(ref.name)];if(why){text.append(node('small','Pourquoi cette piste','reveal-label'),node('p',why,'reveal-why'));}
+        else if(ref.description){const d=node('p',ref.description,'reveal-why');d.lang='en';text.append(d);} // only when the engine gave no reason
+        const pyramid=node('dl',undefined,'reveal-pyramid');[['Tête',ref.top],['Cœur',ref.heart],['Fond',ref.base]].forEach(([label,notes])=>{if(!notes?.length)return;const tier=node('div',undefined,'reveal-tier');const dd=node('dd',notes.join(' · '));dd.lang='en';tier.append(node('dt',label),dd);pyramid.append(tier);});
+        const keep=button(ordering===id?'Commande en cours…':'Commander un échantillon',()=>orderSample(ref),'reveal-keep');keep.disabled=Boolean(ordering);
+        const side=node('div',undefined,'reveal-card-side');side.append(pyramid,keep);
+        card.append(text,side);grid.append(card);
+      });
+      content.append(grid);
+      if(removed&&state.references.length)content.append(node('p',`${removed} parfum${removed>1?'s ont été écartés car ils contenaient':' a été écarté car il contenait'} une senteur que vous souhaitez éviter.`,'sensory-note'));
+      content.append(node('p','Références d’inspiration issues du catalogue de notre moteur. Ce ne sont pas des créations Givaudan disponibles à la commande : un parfumeur confirmera les possibilités réelles.','sensory-note'));
+      const actions=node('div',undefined,'brief-cta');
+      actions.append(button('Modifier mon projet',()=>{reviewing=true;go(9);},'sensory-text-button'),button('Continuer sans commander →',()=>go(11),'sensory-text-button'));
+      content.append(actions);
+    }
+    // « Commander un échantillon »: the project and the sample order are saved like the chat's
+    // own sample request (js/creer-projet.js · persist): Supabase project, then « Mes commandes »
+    let ordering=null,order=null;
+    async function orderSample(ref){
+      if(ordering)return;
+      ordering=ref.id;render();say('Enregistrement de votre commande…');
+      try{
+        const Store=window.AtelierStore,O=window.AtelierOrders,Data=window.AtelierData;
+        if(!Store||!O||!Data)throw Error('La commande n’est possible que depuis votre espace client, une fois connecté.');
+        if(Data.ready&&!(await Data.ready))throw Error('Vos données n’ont pas pu être chargées. Rechargez la page, puis réessayez.');
+        const ctx=state.context,cap=t=>String(t||'').charAt(0).toUpperCase()+String(t||'').slice(1);
+        const number=O.nextNumber(),address=O.defaultAddress(),format='Échantillon 50 ml',expectedAt=O.addDays(O.TODAY,7);
+        const blend={id:'rag-'+plain(ref.name).replace(/[^a-z0-9]+/g,'-'),name:ref.name,family:ref.family,description:ref.description,top:ref.top.join(', '),heart:ref.heart.join(', '),base:ref.base.join(', ')};
+        const journey=JSON.parse(JSON.stringify(state));delete journey.references;
+        const saved=await Store.saveProject({
+          id:crypto.randomUUID(),conversation:[],lastTurn:null,
+          progressFields:{format,orderNumber:number,deliveryAddress:address,sensoryBrief:M.summary(state),sensoryJourney:journey},
+          step:'done',blends:[blend],favorite:null,expertNote:null,
+          name:`${ctx.category||'Projet'} — ${ref.name}`,product:ctx.category||ctx.product||null,status:'requested',
+          blend:{id:blend.id,name:ref.name,notes:[ref.top[0],ref.heart[0],ref.base[0]].filter(Boolean).map(cap).join(' · ')},
+          brief:{domain:ctx.domain||null,productCategory:ctx.category||null,product:ctx.category||null,target:state.business.target.join(', ')||null,
+            market:state.business.market||null,launch:state.business.launch||null,constraints:state.requirements||null,positioning:state.business.positioning||null},
+          format,orderNumber:number,address:`${address.company}, ${address.line}, ${address.city}`,contact:null,
+          source:{type:'sensory',sentence:M.query(state)}});
+        await O.add({number,type:'echantillon',reference:ref.name,category:ctx.category||'',quantity:'50 ml',orderedAt:O.TODAY,expectedAt,status:'preparation',
+          history:[{date:O.TODAY,label:'Commande confirmée'},{date:O.TODAY,label:'En préparation — formulation de l’échantillon'}],
+          address,projectId:saved.id,projectName:saved.name});
+        order={number,reference:ref.name,project:saved.name,expectedAt:O.frDate?O.frDate(expectedAt):expectedAt,address};
+        ordering=null;go(12);
+      }catch(e){ordering=null;if(page===10){render();say(e.message||'La commande n’a pas pu être enregistrée. Réessayez.');}}
+    }
+    // screen 12: Nota in the middle thanks the client; the project is in « Mes projets », the order in « Mes commandes »
+    function thanksScreen(){
+      if(!order){go(10);return;}
+      const name=clientName();
+      heading.textContent=name?`Merci ${name} !`:'Merci !';
+      const stage=node('div',undefined,'thanks');
+      const mascot=root.querySelector('.nota')?.cloneNode(true);
+      if(mascot){mascot.classList.add('thanks-nota');mascot.removeAttribute('id');mascot.querySelector('.nota-bubble')?.remove();const bubble=node('p','Merci !','thanks-bubble');mascot.append(bubble);stage.append(mascot);}
+      stage.append(node('p',`Votre échantillon de ${order.reference} est commandé.`,'thanks-title'),
+        node('p',`Commande ${order.number} · livraison prévue le ${order.expectedAt} chez ${order.address.company}, ${order.address.line}, ${order.address.city}.`,'thanks-line'),
+        node('p',`Votre projet « ${order.project} » est enregistré : retrouvez-le dans Mes projets, et le suivi de votre commande dans Mes commandes.`,'thanks-line'));
+      const links=node('div',undefined,'thanks-links');
+      const link=(text,href,cls)=>{const a=node('a',text,cls);a.href=href;return a;};
+      links.append(link('Voir ma commande','commandes','sensory-button sensory-primary'),link('Voir mes projets','mes-projets','sensory-button'),link('Créer un nouveau projet','creer-projet','sensory-text-button'));
+      stage.append(links);content.append(stage);
     }
     function nextScreen(){content.append(node('h3','Votre projet reste une simulation'),node('p',state.selected.length?`${state.selected.length} référence(s) d’inspiration retenue(s). Un parfumeur devra vérifier les possibilités réelles.`:'Vous pouvez préparer une prise de contact même sans référence retenue.'));
       content.append(button('Simuler une demande d’échantillon',()=>{state.sampleSimulated=true;say('Simulation terminée : aucune demande transmise, aucun échantillon commandé.');}),button('Préparer un échange avec un expert',()=>say('Échange préparé en simulation. Aucun rendez-vous ni message n’a été envoyé.')));

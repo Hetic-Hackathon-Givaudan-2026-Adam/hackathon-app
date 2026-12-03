@@ -42,10 +42,10 @@ window.AtelierSensoryModel = (() => {
   ];
   function create(context) { return {context,story:'',fileName:'',seasons:[],sounds:[],audioSkipped:false,
     character:{presence:null,character:null,light:null,surprise:null},podium:[],moments:[],
-    business:{target:[],positioning:'',market:'',production:'',launch:''},exclusions:'',requirements:'',direction:'',directionEdited:false,
+    business:{target:[],positioning:'',market:'',production:'',launch:''},exclusions:'',requirements:'',direction:'',directionEdited:false,sentence:'',
     provisional:false,revision:0,confirmed:null,references:[],selected:[],ratings:{},sampleSimulated:false}; }
   const find = (list,id) => list.find(item=>item.id===id);
-  function touch(state) { state.revision++;state.confirmed=null;state.references=[];state.selected=[];state.ratings={};state.sampleSimulated=false; }
+  function touch(state) { state.revision++;state.confirmed=null;state.references=[];state.recommendation=null;state.selected=[];state.ratings={};state.sampleSimulated=false; }
   function toggle(state,field,id,limit) {
     const list=field==='seasons'?seasons:field==='sounds'?sounds:field==='moments'?moments:field==='podium'?foods:null;
     if(!list || !find(list,id)) return false;
@@ -64,7 +64,7 @@ window.AtelierSensoryModel = (() => {
     return [...new Set([...state.seasons.map(id=>find(seasons,id)?.direction),...state.sounds.map(id=>find(sounds,id)?.direction),
       ...state.podium.map(id=>find(foods,id)?.direction)].filter(Boolean))].join(' · ');
   }
-  function signature(s) { return JSON.stringify([s.context,s.story,s.seasons,s.sounds,s.character,s.podium,s.moments,s.business,s.exclusions,s.requirements,s.direction,s.provisional]); }
+  function signature(s) { return JSON.stringify([s.context,s.story,s.seasons,s.sounds,s.character,s.podium,s.moments,s.business,s.exclusions,s.requirements,s.direction,s.sentence,s.provisional]); }
   function confirm(s) { s.confirmed=signature(s); }
   const approved=s=>s.confirmed!==null && s.confirmed===signature(s);
   const unknown=value=>value || 'À définir';
@@ -83,6 +83,44 @@ window.AtelierSensoryModel = (() => {
       `Exigences à vérifier : ${unknown(s.requirements)}`,`Direction olfactive relue par le client : ${unknown(s.direction)}`,
       'Les images et les sons sont des inspirations. Compatibilité, formulation et disponibilité restent à vérifier avec un parfumeur.'].join('\n');
   }
+  // the whole journey told as one request: the sentence the recommendation engine reads
+  // (the client rereads it and may rewrite it before validating)
+  const low=text=>text?text.charAt(0).toLowerCase()+text.slice(1):'';
+  const trim=text=>String(text||'').trim().replace(/[\s.;,:!?…]+$/,'');
+  const and=list=>list.length>1?list.slice(0,-1).join(', ')+' et '+list[list.length-1]:list[0]||'';
+  const known=value=>{const text=trim(value);return text&&!/^(à définir|aucune?|rien|non|-)$/i.test(text)?text:'';};
+  function shade(a,value){
+    if(value===null||value===undefined)return '';
+    if(value>=45&&value<=55)return `entre ${low(a.left)} et ${low(a.right)}`;
+    const word=low(value<50?a.left:a.right),far=Math.abs(value-50);
+    return far>=35?`très ${word}`:far>=15?word:`plutôt ${word}`;
+  }
+  // told in the client's own voice, warmly: « J’imagine… Tout part de cette idée… »
+  const SEASON_OF={spring:'de printemps',summer:'d’été',autumn:'d’automne',winter:'d’hiver'};
+  function sentence(s){
+    const p=s.context,parts=[];
+    parts.push(`J’imagine une nouvelle création « ${p.category} », dans l’univers « ${p.domain} »`);
+    const story=trim(s.story);if(story)parts.push(`Tout part de cette idée : « ${story.length>700?story.slice(0,700).replace(/\s+\S*$/,'')+'…':story} »`);
+    const seasons_=s.seasons.map(id=>SEASON_OF[id]).filter(Boolean);if(seasons_.length)parts.push(`Je la vois comme une création ${and(seasons_)}`);
+    const character=axes.map(a=>shade(a,s.character[a.id])).filter(Boolean);if(character.length)parts.push(`Elle a un caractère ${character.join(', ')}`);
+    const heard=s.sounds.map(id=>find(sounds,id)).filter(Boolean);
+    if(heard.length){
+      const feel=[...new Set(heard.flatMap(x=>/^une /i.test(x.direction)?[]:x.direction.replace(/,?\s*à (confirmer|préciser)$/i,'').split(/,\s*/)).map(low).filter(Boolean))];
+      parts.push(`Elle m’évoque ${and(heard.map(x=>low(x.name)))}${feel.length?` : quelque chose de ${and(feel)}`:''}`);
+    }
+    const tasted=s.podium.map(id=>find(foods,id)).filter(Boolean).map(x=>`${low(x.name)} (${low(trim(x.description)).replace(/^une évocation de /,'').replace(/ et de /,' et ')})`);
+    if(tasted.length)parts.push(`Côté gourmandise, je pense ${tasted.map((t,i)=>i===0?(tasted.length>1?'d’abord à ':'à ')+t:i===tasted.length-1&&tasted.length>2?'et enfin à '+t:'puis à '+t).join(', ')}`);
+    const moments_=s.moments.map(id=>low(find(moments,id)?.name)).filter(Boolean);if(moments_.length)parts.push(`Je l’imagine pour ${and(moments_)}`);
+    const target=s.business.target.filter(v=>v!=='À définir').map(v=>v==='Tout le monde'?'à tout le monde':'aux '+v);
+    const positioning=known(s.business.positioning);
+    if(target.length)parts.push(`Elle s’adresse ${and(target)}${positioning?`, avec un positionnement ${low(positioning)}`:''}`);
+    else if(positioning)parts.push(`Je la veux ${low(positioning)}`);
+    const avoid=known(s.exclusions).replace(/^(pas d[e’']\s*|sans\s+|éviter\s+|aucune?\s+)/i,'');if(avoid)parts.push(`Surtout, sans ${avoid}`);
+    const needs=known(s.requirements);if(needs)parts.push(`À respecter : ${needs}`);
+    return parts.join('. ')+'.';
+  }
+  // what is sent to the recommendation engine: the validated sentence (3 to 2 000 characters)
+  const query=s=>(trim(s.sentence)?s.sentence.trim():sentence(s)).slice(0,2000);
   function payload(s) {
     if(!approved(s)) throw new Error('Confirmez votre brief avant de rechercher des références.');
     return {projectState:{step:'reveal',product:s.context.product || s.context.category,
@@ -103,5 +141,5 @@ window.AtelierSensoryModel = (() => {
     });
   }
   function feedback(s) { const values=Object.values(s.ratings).filter(v=>Number.isInteger(v)&&v>=1&&v<=5);return {count:values.length,atLeastOneGood:values.some(v=>v>=4)}; }
-  return {seasons,sounds,foods,moments,axes,create,find,touch,toggle,move,suggestions,summary,confirm,approved,payload,feedback,references};
+  return {seasons,sounds,foods,moments,axes,create,find,touch,toggle,move,suggestions,summary,sentence,query,confirm,approved,payload,feedback,references};
 })();
