@@ -45,6 +45,7 @@
   // stays simulated, so a simulated order is never saved afterwards.
   let simulatedEnd = false;
   let runId = 0;        // bumped on restart: pending turns are dropped
+  let startSeq = 0;     // bumped by start(): the welcome hand-over stops if the page moved on
   let busy = false;
   let pendingReply = null;
   let interruptedDraft = null;
@@ -1683,6 +1684,7 @@
   });
 
   function start() {
+    startSeq++;
     stopReply();
     interruptedDraft = null;
     runId++;
@@ -1697,6 +1699,7 @@
     pendingProjectId = null;
     transcript = [];
     simulatedEnd = false;
+    window.NotaHistoire?.dock(null); // « Votre histoire » belongs to the welcome of a new project
     input.disabled = false;
     setInput("");
     state = freshState();
@@ -1755,11 +1758,29 @@
     countEl.textContent = "· 0 élément";
     setStage(0);
     if (!window.NotaWelcome) { runTurn(null); return; }
-    window.NotaWelcome.show((key, label, turn) => {
+    window.NotaWelcome.show(async (key, label, turn, tell = {}) => {
       lastVia = "text";
+      const seq = startSeq;
       postUser(label);
+      if (tell.kind === "brief") {
+        // the product is chosen: the brief dropped on « Racontez-moi » goes to the import
+        applyUpdates(turn.projectUpdates);
+        window.NotaHistoire?.dock(tell.story);
+        form.hidden = false;
+        setHeaderH();
+        await openImport("Merci pour votre brief. Je le lis pour vous.");
+        if (seq === startSeq && importPanel && state.step === "import") startImport(tell.file, importPanel);
+        return;
+      }
       // The welcome turn is local so either chat API can handle the next message.
-      runTurn({ type: "action", action: "choose_domain", values: [key], text: label }, turn);
+      await runTurn({ type: "action", action: "choose_domain", values: [key], text: label }, turn);
+      if (seq !== startSeq) return; // the client left (new project, another conversation)
+      window.NotaHistoire?.dock(tell.story);
+      // the words told on « Racontez-moi » answer the product question
+      const text = tell.kind === "text" ? tell.text : tell.kind === "guide" ? "Je ne sais pas trop par où commencer." : null;
+      if (!text) return;
+      postUser(text);
+      runTurn({ type: "text", text });
     }, () => runTurn(null));
   }
 

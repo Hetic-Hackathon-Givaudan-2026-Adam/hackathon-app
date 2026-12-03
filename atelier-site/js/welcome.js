@@ -1,7 +1,8 @@
 /* =========================================================
    Givaudan Atelier — welcome screen: Nota introduces herself
-   NotaWelcome.show(onStart) is called by js/creer-projet.js on a new project;
-   « Commencer » (or Échap) hides it and hands over to the chat.
+   NotaWelcome.show(onChoose, onSkip) is called by js/creer-projet.js on a new project:
+   « Commencer » → domain → product → « Racontez-moi », then the chat takes over
+   (Échap hands over at any point).
    ========================================================= */
 (() => {
   "use strict";
@@ -238,7 +239,7 @@
       name.className = "product-choice-label";
       name.textContent = category;
       button.append(name);
-      button.addEventListener("click", () => hide(() => onChoose(domain.key, category, {
+      button.addEventListener("click", () => showTell(root, screen, domain, category, button, onChoose, {
         message: question || domain.prompt,
         step: product ? "ambiance" : "product",
         placeholder: "Décrivez votre idée avec vos mots…",
@@ -247,7 +248,7 @@
           productCategory: category,
           ...(product ? { product } : {}),
         },
-      })));
+      }));
       item.append(button);
       grid.append(item);
     });
@@ -265,6 +266,237 @@
     title.focus({ preventScroll: true });
   }
 
+  /* ---------------- screen 3 · « Racontez-moi » ----------------
+     A free field, a brief to drop, or « je ne sais pas ».
+     Typed words fly into the « Votre histoire » notebook, then the chat takes
+     over: onChoose(key, category, turn, tell) with
+     tell = { kind: "text", text } | { kind: "brief", file } | { kind: "guide" }, plus story. */
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const pause = (ms) => new Promise((r) => setTimeout(r, reducedMotion() ? 0 : ms));
+
+  function showTell(root, screen, domain, category, previousButton, onChoose, turn) {
+    const H = window.NotaHistoire;
+    const BI = window.AtelierBriefImport;
+    if (!H) { hide(() => onChoose(domain.key, category, turn)); return; }
+    const title = screen.querySelector(".domains-title");
+    const eyebrow = screen.querySelector(".welcome-eyebrow");
+    const heading = screen.querySelector(".domains-heading");
+    const products = screen.querySelector(".welcome-products");
+    const progress = root.querySelector(".welcome-progress");
+    const previous = { title: title.textContent, eyebrow: eyebrow.textContent };
+    const accept = [BI?.ACCEPT, "image/*"].filter(Boolean).join(",");
+
+    const sub = document.createElement("p");
+    sub.className = "tell-sub";
+    sub.textContent = "Et si vous avez déjà un brief ou une planche d’inspiration, vous pouvez me la confier.";
+    heading.append(sub);
+
+    const tell = document.createElement("section");
+    tell.className = "welcome-tell";
+    tell.setAttribute("aria-labelledby", title.id);
+    tell.innerHTML = `
+      <button type="button" class="products-back">← Changer de produit</button>
+      <div class="tell-layout">
+        <form class="tell-form" novalidate>
+          <label class="sr-only" for="tell-input">Votre idée</label>
+          <div class="tell-field">
+            <textarea id="tell-input" rows="5" placeholder="Écrivez ici…"></textarea>
+            <p class="tell-drop-hint" aria-hidden="true">Déposez votre fichier ici</p>
+          </div>
+          <div class="tell-actions">
+            <label class="tell-file">
+              <input type="file" accept="${accept}" class="sr-only" />
+              <span aria-hidden="true">📎</span> Déposer mon brief
+            </label>
+            <button type="button" class="tell-guide">Je ne sais pas trop par où commencer</button>
+            <button type="submit" class="tell-send" disabled>
+              Confier à Nota
+              <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <p class="tell-formats">${BI?.FORMATS_LINE || "PDF, Word ou texte"} — ou une image de votre planche d’inspiration.</p>
+        </form>
+      </div>`;
+    const layout = tell.querySelector(".tell-layout");
+    const form = tell.querySelector(".tell-form");
+    const field = tell.querySelector("textarea");
+    const send = tell.querySelector(".tell-send");
+    const fileInput = tell.querySelector('input[type="file"]');
+    const guide = tell.querySelector(".tell-guide");
+    const book = H.notebook();
+    const story = { context: `${domain.label} · ${category}` };
+    book.setContext(story.context);
+    layout.append(book.el);
+    let busy = false;
+    // Échap here: the chat opens with the product chosen (and the notebook, if it has something)
+    const keepChoice = () => onChoose(domain.key, category, turn, { story: { ...story } });
+    escapeTo = keepChoice;
+
+    tell.querySelector(".products-back").addEventListener("click", () => {
+      if (busy) return;
+      tell.remove();
+      sub.remove();
+      products.hidden = false;
+      root.classList.remove("is-tell");
+      escapeTo = undefined;
+      progress.setAttribute("aria-valuenow", "30");
+      title.textContent = previous.title;
+      title.classList.remove("is-long", "is-said");
+      eyebrow.textContent = previous.eyebrow;
+      root.scrollTop = 0;
+      previousButton.focus({ preventScroll: true });
+    });
+
+    field.addEventListener("input", () => { send.disabled = !field.value.trim() || busy; });
+    field.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+    });
+
+    function say(text, long = text.length > 110) {
+      title.classList.toggle("is-long", long);
+      title.classList.remove("is-said");
+      void title.offsetWidth; // replay the pop
+      title.classList.add("is-said");
+      title.textContent = text;
+    }
+
+    function lock(on) {
+      busy = on;
+      escapeTo = on ? null : keepChoice;
+      tell.classList.toggle("is-busy", on);
+      [field, guide, fileInput].forEach((c) => { c.disabled = on; });
+      send.disabled = on || !field.value.trim();
+    }
+
+    // the chat takes over; the notebook goes along beside the conversation
+    function handOver(tellInput) {
+      hide(() => onChoose(domain.key, category, turn, { ...tellInput, story: { ...story } }));
+    }
+
+    /* typed text: the words fly into the notebook */
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = field.value.trim();
+      if (!text || busy) return;
+      lock(true);
+      story.text = text;
+      const flight = flyWords(field, book.text(text));
+      field.value = "";
+      await flight;
+      say("Merci, je garde vos mots. On continue ensemble.");
+      await pause(1100);
+      handOver({ kind: "text", text });
+    });
+
+    /* « je ne sais pas » : Nota guides, step by step */
+    guide.addEventListener("click", async () => {
+      if (busy) return;
+      lock(true);
+      say("Pas de souci, on va avancer pas à pas, ensemble.");
+      await pause(1100);
+      handOver({ kind: "guide" });
+    });
+
+    /* a brief (read by the import of the chat) or a mood board (kept in the notebook) */
+    async function receive(file) {
+      if (!file || busy) return;
+      if (file.type.startsWith("image/")) {
+        lock(true);
+        try {
+          story.image = await H.thumbnail(file);
+          book.image(story.image);
+          say("Jolie planche ! Je ne sais pas encore lire les images : dites-moi en quelques mots ce qu’elle vous évoque ?");
+        } catch {
+          say("Je n’arrive pas à ouvrir cette image. Pouvez-vous me décrire votre idée avec vos mots ?");
+        }
+        lock(false);
+        field.focus();
+        return;
+      }
+      const error = BI?.validateFile(file);
+      if (!BI || error) {
+        say(error || "Je ne peux pas lire ce fichier ici. Pouvez-vous me copier l’essentiel, avec vos mots ?");
+        field.focus();
+        return;
+      }
+      lock(true);
+      story.file = file.name;
+      const doc = book.file(file.name);
+      doc.classList.add("is-reading");
+      say("Je prends votre brief, je le lis dans la conversation.");
+      await pause(1300);
+      handOver({ kind: "brief", file });
+    }
+    fileInput.addEventListener("change", () => { receive(fileInput.files[0]); fileInput.value = ""; });
+    const fieldBox = tell.querySelector(".tell-field");
+    ["dragenter", "dragover"].forEach((type) => fieldBox.addEventListener(type, (e) => {
+      if (busy || !e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      fieldBox.classList.add("is-dragging");
+    }));
+    ["dragleave", "drop"].forEach((type) => fieldBox.addEventListener(type, (e) => {
+      fieldBox.classList.remove("is-dragging");
+      if (type === "drop" && e.dataTransfer?.files.length) { e.preventDefault(); receive(e.dataTransfer.files[0]); }
+    }));
+
+    products.hidden = true;
+    screen.append(tell);
+    root.classList.add("is-tell");
+    progress.setAttribute("aria-valuenow", "45");
+    eyebrow.textContent = category;
+    say(turn.message || "Décrivez-moi votre idée, comme elle vous vient.");
+    root.scrollTop = 0;
+    setTimeout(() => field.focus({ preventScroll: true }), reducedMotion() ? 0 : 450);
+  }
+
+  // each typed word leaves the field and lands on its place in the notebook line
+  async function flyWords(field, entry) {
+    const targets = [...entry.querySelectorAll(".story-word")];
+    if (reducedMotion() || !targets.length || !field.animate) return;
+    targets.forEach((t) => t.classList.add("is-waiting"));
+    // a copy of the field, word by word, to know where each word starts
+    const box = field.getBoundingClientRect();
+    const css = getComputedStyle(field);
+    const mirror = document.createElement("div");
+    mirror.className = "tell-mirror";
+    ["font", "letterSpacing", "lineHeight", "padding", "border", "boxSizing", "textAlign"].forEach((p) => { mirror.style[p] = css[p]; });
+    Object.assign(mirror.style, { left: `${box.left}px`, top: `${box.top - field.scrollTop}px`, width: `${box.width}px` });
+    const sources = targets.map((t) => {
+      const span = document.createElement("span");
+      span.textContent = t.textContent;
+      mirror.append(span, " ");
+      return span;
+    });
+    document.body.append(mirror);
+    const fontSize = parseFloat(css.fontSize);
+    const flights = targets.map((target, i) => {
+      const from = sources[i].getBoundingClientRect();
+      const to = target.getBoundingClientRect();
+      const flyer = document.createElement("span");
+      flyer.className = "tell-flyer";
+      flyer.textContent = target.textContent;
+      flyer.style.cssText = `left:${from.left}px;top:${from.top}px;font:${css.font};`;
+      document.body.append(flyer);
+      const dx = to.left - from.left;
+      const dy = to.top - from.top;
+      const scale = parseFloat(getComputedStyle(target).fontSize) / fontSize;
+      const lift = -40 - Math.random() * 50;
+      const tilt = (Math.random() * 16 - 8).toFixed(1);
+      const animation = flyer.animate([
+        { transform: "translate(0,0) rotate(0) scale(1)", opacity: 1, filter: "blur(0)" },
+        { transform: `translate(${dx * 0.45}px, ${dy * 0.45 + lift}px) rotate(${tilt}deg) scale(${(1 + scale) / 2 + 0.12})`, opacity: 1, filter: "blur(0.4px)", offset: 0.5 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(0) scale(${scale})`, opacity: 1, filter: "blur(0)" },
+      ], { duration: 950, delay: Math.min(i, 40) * 55, easing: "cubic-bezier(.45,.05,.25,1)", fill: "forwards" });
+      return animation.finished.then(() => {
+        target.classList.remove("is-waiting");
+        target.classList.add("is-landed");
+        flyer.remove();
+      });
+    });
+    mirror.remove();
+    await Promise.all(flights);
+  }
+
   function hide(then) {
     if (!el || el.classList.contains("is-leaving")) return;
     const leaving = el;
@@ -277,7 +509,8 @@
   }
 
   let onKey = null;
-  // onChoose(key, category, turn): the user chose a product or material · onSkip: Échap opens the chat
+  let escapeTo; // Échap: undefined → onSkip, a function → that, null → ignored (handing over)
+  // onChoose(key, category, turn, tell): the user chose a product or material · onSkip: Échap opens the chat
   function show(onChoose, onSkip) {
     el?.remove();
     el = build();
@@ -285,7 +518,11 @@
     document.body.classList.add("has-welcome"); // the chat field waits behind (css/welcome.css)
     const start = el.querySelector(".welcome-start");
     start.addEventListener("click", () => showDomains(onChoose));
-    onKey = (e) => { if (e.key === "Escape") hide(onSkip); };
+    escapeTo = undefined;
+    onKey = (e) => {
+      if (e.key !== "Escape" || escapeTo === null) return;
+      hide(escapeTo || onSkip);
+    };
     document.addEventListener("keydown", onKey);
     // focus once the button has appeared
     setTimeout(() => start.focus({ preventScroll: true }), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 2900);
