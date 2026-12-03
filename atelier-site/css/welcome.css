@@ -743,3 +743,125 @@ body.has-welcome .composer { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .domains-grid li, .welcome-domains { opacity: 1; }
 }
+
+/* =========================================================
+   Screen 3 · « Racontez-moi » (js/welcome.js, showTell)
+   A large field, a brief to drop, « je ne sais pas » — and the
+   « Votre histoire » notebook on the right (css/histoire.css).
+   ========================================================= */
+.welcome.is-domains.is-tell { --domains-width: 960px; }
+.welcome.is-tell .welcome-progress span { width: 45%; }
+.welcome.is-domains.is-tell .welcome-inner { padding-block: 16px 20px; }
+.welcome.is-domains.is-tell .domains-title { transition: font-size 0.4s var(--ease); }
+.welcome.is-domains.is-tell .domains-title.is-long { font-size: clamp(.98rem, 1.3vw, 1.12rem); line-height: 1.45; text-align: left; }
+.welcome.is-domains .domains-title.is-said { animation: bubble-say 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes bubble-say { from { opacity: 0.4; transform: scale(0.92); } }
+
+.tell-sub {
+  max-width: 36em;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font: 300 clamp(.95rem, 1.2vw, 1.05rem)/1.5 var(--font-body);
+  animation: reveal 0.6s var(--ease) 0.2s both;
+}
+.welcome-tell { text-align: left; animation: reveal 0.6s var(--ease) 0.1s both; }
+.tell-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  gap: clamp(20px, 3vw, 40px);
+  align-items: start;
+}
+.tell-field { position: relative; }
+.tell-field textarea {
+  display: block;
+  width: 100%;
+  min-height: 200px;
+  padding: 20px 22px;
+  border: 1px solid rgba(30, 10, 20, 0.14);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 12px 32px rgba(98, 53, 47, 0.08);
+  color: var(--ink);
+  font: 300 clamp(1.15rem, 1.7vw, 1.4rem)/1.5 var(--font-display);
+  resize: vertical;
+  transition: border-color 0.3s var(--ease), box-shadow 0.3s var(--ease), background 0.3s var(--ease);
+}
+.tell-field textarea::placeholder { color: rgba(30, 10, 20, 0.38); font-style: italic; }
+.tell-field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(230, 0, 126, 0.12), 0 12px 32px rgba(98, 53, 47, 0.1); }
+.tell-field.is-dragging textarea { border-style: dashed; border-color: var(--accent); background: #fff4fa; }
+.tell-field.is-dragging textarea::placeholder { color: transparent; }
+.tell-drop-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--accent);
+  font: italic 400 1.25rem var(--font-display);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.tell-field.is-dragging .tell-drop-hint { opacity: 1; }
+
+.tell-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; transition: opacity 0.3s; }
+.tell-file,
+.tell-guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid rgba(30, 10, 20, 0.16);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: 400 .92rem/1.2 var(--font-body);
+  cursor: pointer;
+  transition: border-color 0.25s var(--ease), color 0.25s var(--ease), transform 0.25s var(--ease);
+}
+.tell-guide { border-style: dashed; background: transparent; }
+.tell-file:hover,
+.tell-guide:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
+.tell-file:focus-within,
+.tell-guide:focus-visible,
+.tell-send:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tell-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  margin-left: auto;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: 500 .95rem/1 var(--font-body);
+  cursor: pointer;
+  transition: opacity 0.25s, transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
+}
+.tell-send:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(230, 0, 126, 0.35); }
+.tell-send:disabled { opacity: 0.3; cursor: default; }
+.tell-formats { margin: 10px 4px 0; color: var(--muted); font: 300 .8rem/1.4 var(--font-body); }
+.welcome-tell.is-busy .tell-actions,
+.welcome-tell.is-busy .tell-formats { opacity: 0.4; pointer-events: none; }
+
+/* the flying words (positioned on the page, outside the scrolling layer) */
+.tell-mirror { position: fixed; visibility: hidden; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+.tell-flyer {
+  position: fixed;
+  z-index: 60;
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+@media (max-width: 760px) {
+  .tell-layout { grid-template-columns: minmax(0, 1fr); }
+  .tell-field textarea { min-height: 150px; }
+  .tell-send { margin-left: 0; width: 100%; justify-content: center; order: -1; }
+  .tell-file, .tell-guide { flex: 1 1 auto; justify-content: center; }
+}

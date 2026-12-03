@@ -8,6 +8,8 @@ assets/**
 !assets/**/*.svg
 !assets/**/*.png
 !assets/**/*.webp
+!assets/sensory/photos/*.jpg
+!assets/sensory/sounds/*.mp3
 !assets/brief-exemple.txt
 !css/
 !css/*.css

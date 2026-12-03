@@ -1,0 +1,117 @@
+{
+  "note": "Real photographs for screen 4 (« La saison ») and screen 8 (« Vos moments ») of the sensory journey. All are CC0 1.0 (public domain dedication): free for any use, including commercial, no attribution required. Found through Openverse (api.openverse.org) with the licence filter cc0/pdm, downloaded on 2026-12-03.",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "images": [
+    {
+      "file": "spring.jpg",
+      "used_for": "Le printemps",
+      "title": "Cherry Blossom",
+      "creator": "Bonnie Moreland",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/cherry-blossom-NFZY0LCRS6",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/NFZY0LCRS6.jpg",
+      "openverse_id": "7864d3a2-9534-424e-be5d-cae8b598d284"
+    },
+    {
+      "file": "summer.jpg",
+      "used_for": "L’été",
+      "title": "Sunset Sunrays",
+      "creator": "Negative Space",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/sunset-sunrays-UK8ZUNVEG6",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/UK8ZUNVEG6.jpg",
+      "openverse_id": "f11e61f0-7a0a-43f6-a81b-72995edf8c15"
+    },
+    {
+      "file": "autumn.jpg",
+      "used_for": "L’automne",
+      "title": "Autumn Leaves",
+      "creator": "Flo Dahm",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/autumn-leaves-VWCAICDB8W",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/VWCAICDB8W.jpg",
+      "openverse_id": "ebba7138-09b1-4e35-8f8c-9f2422e19148"
+    },
+    {
+      "file": "winter.jpg",
+      "used_for": "L’hiver",
+      "title": "Winter Snow",
+      "creator": "Leeroy",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/winter-snow-4552A3A540",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/4552A3A540.jpg",
+      "openverse_id": "ec4ccc09-dc37-4475-a401-bc248d835e2a"
+    },
+    {
+      "file": "bath.jpg",
+      "used_for": "Un bain qui fume",
+      "title": "Woman Bathtub",
+      "creator": "World Travel Adventures",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/woman-bathtub-JYDEWCLZCJ",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/JYDEWCLZCJ.jpg",
+      "openverse_id": "ffb5edfe-e8e1-4c37-914b-ac7a38841622"
+    },
+    {
+      "file": "book.jpg",
+      "used_for": "Un livre sous un plaid",
+      "title": "Coffee Tea",
+      "creator": "Lia Leslie",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/coffee-tea-4VHE7E68OE",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/4VHE7E68OE.jpg",
+      "openverse_id": "b459a3f4-5a46-4ba1-970c-1c48394874f6"
+    },
+    {
+      "file": "series.jpg",
+      "used_for": "Une soirée série",
+      "title": "Woman Eating",
+      "creator": "JESHOOTS.com",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/woman-eating-PUIGGSEQJD",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/PUIGGSEQJD.jpg",
+      "openverse_id": "1e0978f8-7c31-4885-bc4f-3743ac855d79"
+    },
+    {
+      "file": "dinner.jpg",
+      "used_for": "Un dîner à deux",
+      "title": "Romantic Dinner",
+      "creator": "Bruce Mars",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/romantic-dinner-7OYXXTMJKP",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/7OYXXTMJKP.jpg",
+      "openverse_id": "af3e1a15-49b4-457d-9ee6-77fd1ccad396"
+    },
+    {
+      "file": "yoga.jpg",
+      "used_for": "Une séance de yoga",
+      "title": "Yoga Meditation",
+      "creator": "Healthy Living",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/yoga-meditation-GG3SROJUUS",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/GG3SROJUUS.jpg",
+      "openverse_id": "26b81af4-ce52-4af3-843a-b66cc88e6e53"
+    },
+    {
+      "file": "friends.jpg",
+      "used_for": "Un apéritif entre amis",
+      "title": "Friends Family",
+      "creator": "Helena Lopes",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/friends-family-EI9BBWFMXB",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/EI9BBWFMXB.jpg",
+      "openverse_id": "b4a66857-de92-4957-958a-4da652cf58bb"
+    },
+    {
+      "file": "work.jpg",
+      "used_for": "Une journée de télétravail",
+      "title": "Home Office",
+      "creator": "Kristin Hardwick",
+      "source": "StockSnap (all photos published under CC0)",
+      "landing_page": "https://stocksnap.io/photo/home-office-D3OTBIDS9X",
+      "download_url": "https://cdn.stocksnap.io/img-thumbs/960w/D3OTBIDS9X.jpg",
+      "openverse_id": "56af3e05-2c26-4319-b198-1e83fcbc2007"
+    }
+  ]
+}

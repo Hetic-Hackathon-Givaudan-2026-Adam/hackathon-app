@@ -63,6 +63,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, {"text": text})
             except (ValueError, UnicodeError) as error:
                 return self.send_json(422, {"detail": str(error)})
+        if urlsplit(self.path).path == "/sensory/recommend":
+            return self.recommend()
         if urlsplit(self.path).path == "/rag-test/import":
             if not self.rag_enabled():
                 return self.send_json(404, {"detail": "Le RAG personnel est désactivé sur ce serveur."})
@@ -132,6 +134,44 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(error.code, {"detail": detail if isinstance(detail, str) else "La demande n’a pas pu être traitée par le RAG local."})
         except (URLError, OSError, ValueError):
             return self.send_json(503, {"detail": "Le RAG local ne répond pas. Vérifiez le serveur sur le port 8004, puis réessayez."})
+
+    # the recommendation engine (POST /recommend of the Givaudan AI API): only the client's
+    # validated sentence is forwarded, never a Supabase token, cookie or identity
+    def recommend(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 12000:
+                raise ValueError()
+            body = json.loads(self.rfile.read(length))
+            query = body.get("query") if isinstance(body, dict) else None
+            if not isinstance(query, str) or not 3 <= len(query.strip()) <= 2000:
+                raise ValueError()
+        except (ValueError, UnicodeError):
+            return self.send_json(422, {"detail": "La phrase doit contenir de 3 à 2 000 caractères."})
+        base = os.getenv("ATELIER_RECOMMEND_API_URL", "").strip().rstrip("/")
+        if not base:
+            return self.send_json(503, {"detail": "Le moteur de recommandation n’est pas configuré."})
+        try:
+            target = urlsplit(base)
+        except ValueError:
+            return self.send_json(503, {"detail": "L’adresse du moteur de recommandation n’est pas valide."})
+        local = target.scheme == "http" and target.hostname in {"127.0.0.1", "localhost"}
+        if not target.hostname or not (target.scheme == "https" or local) or target.username or target.password or target.query or target.fragment:
+            return self.send_json(503, {"detail": "L’adresse du moteur de recommandation n’est pas valide."})
+        data = json.dumps({"query": query.strip(), "top_k": 3}, ensure_ascii=False).encode()
+        try:
+            request = Request(base + "/recommend", data=data, headers={
+                "Content-Type": "application/json; charset=utf-8", "Accept": "application/json",
+                "ngrok-skip-browser-warning": "1", "User-Agent": "atelier-local"})
+            with urlopen(request, timeout=300) as response:
+                result = json.load(response)
+            return self.send_json(200, result)
+        except HTTPError as error:
+            return self.send_json(502, {"detail": f"Le moteur de recommandation a répondu {error.code}. Réessayez dans un instant."})
+        except TimeoutError:
+            return self.send_json(504, {"detail": "Le moteur de recommandation n’a pas répondu à temps. Réessayez dans un instant."})
+        except (URLError, OSError, ValueError):
+            return self.send_json(503, {"detail": "Le moteur de recommandation ne répond pas. Vérifiez qu’il est bien lancé, puis réessayez."})
 
     def rag_enabled(self):
         return os.getenv("ATELIER_RAG_TEST_MODE") == "1" or os.getenv("ATELIER_PERSONAL_RAG_MODE") == "1"

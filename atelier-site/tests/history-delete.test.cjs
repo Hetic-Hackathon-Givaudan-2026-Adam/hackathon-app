@@ -1,0 +1,9 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const ids=[1,2,3].map(n=>'20000000-0000-0000-0000-00000000000'+n);
+async function setup(rpc){
+  const user={id:'client',role:'client'};
+  const context={window:{},AtelierSession:{ready:Promise.resolve(user),get:()=>user,renderMessagesBadge(){}},supabaseClient:{rpc,auth:{getSession:async()=>({data:{session:{user}}})},from:table=>({select:()=>({order:()=>({data:table==='projects'?ids.map(id=>({id,client_id:user.id,status:'draft',state:{status:'draft'}})):[]}),eq:()=>({maybeSingle:()=>({data:null})})})})}};
+  vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/data.js'),'utf8'),context);await context.window.AtelierData.ready;return context.window.AtelierData;
+}
+test('bulk deletion deduplicates selected ids and reports partial failures without losing successful results',async()=>{const calls=[];const data=await setup(async(name,args)=>{calls.push([name,args.project]);return {error:args.project===ids[1]?{code:'42501',message:'Permission refusée'}:null};});const result=await data.deleteConversations([ids[0],ids[1],ids[0],ids[2]]);assert.deepEqual(Array.from(result.deleted),[ids[0],ids[2]]);assert.equal(result.failed[0].id,ids[1]);assert.deepEqual(calls.map(x=>x[1]),ids);assert.ok(calls.every(x=>x[0]==='atelier_delete_conversation'));assert.deepEqual(Array.from(data.projects(),p=>p.id),[ids[1]]);});
+test('empty selection never contacts the server and missing RPC is reported',async()=>{let calls=0;const data=await setup(async()=>{calls++;return {error:{code:'PGRST202'}};});assert.equal((await data.deleteConversations([])).deleted.length,0);assert.equal(calls,0);const result=await data.deleteConversations([ids[0]]);assert.equal(result.deleted.length,0);assert.match(result.failed[0].message,/indisponible/);assert.equal(data.projects().length,3);});

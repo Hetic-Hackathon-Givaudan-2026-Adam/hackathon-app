@@ -613,16 +613,16 @@
         projectUpdates: { ...projectState.simulatedReview.projectUpdates, simulatedReview: null, simulatedOffers: true } };
     }
     if (projectState.simulatedOffers && ["sample", "expert"].includes(userInput?.action)) simulation = true;
-    if (!simulation) {
-      try {
-        const apiInput = step === "product" && userInput?.type === "chips"
-          ? { ...userInput, values: userInput.values.map((value) => value === "Parfum" ? "Parfum fin" : value) }
-          : userInput;
-        turn = await AtelierAPI.chat(projectState, apiInput, signal);
-      } catch (error) {
-        if (signal?.aborted || !error.unavailable || projectState.aiBrief || window.AtelierConfig?.publicDeployment) throw error;
-        simulation = true;
-      }
+    // The brief is filled without AI: the scripted engine reads the choices and the
+    // client's words. The AI only comes in at the very end, for the recommendation.
+    if (!simulation && (window.AtelierConfig?.publicDeployment || projectState.aiBrief)) {
+      const apiInput = step === "product" && userInput?.type === "chips"
+        ? { ...userInput, values: userInput.values.map((value) => value === "Parfum" ? "Parfum fin" : value) }
+        : userInput;
+      turn = await AtelierAPI.chat(projectState, apiInput, signal);
+    } else if (!simulation) {
+      turn = await simulatedTurn(projectState, userInput);
+      signal?.throwIfAborted();
     }
     if (simulation) {
       await AtelierAPI.verifySession();
