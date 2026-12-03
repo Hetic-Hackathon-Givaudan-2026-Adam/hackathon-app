@@ -1,0 +1,62 @@
+{$ATELIER_PUBLIC_HOST} {
+	@atelier {
+		method POST
+		path /api/atelier/chat /api/atelier/question /api/atelier/brief/import /api/atelier/projects/save /api/atelier/account/delete
+	}
+	@health path /api/health
+	@sensory {
+		method POST
+		path /sensory-api/atelier/chat
+	}
+	@sensoryBrief {
+		method POST
+		path /sensory/brief
+	}
+	@private path /api /api/* /sensory-api /sensory-api/* /rag-test /rag-test/* /nota-apercu /nota-apercu.html
+
+	handle @atelier {
+		uri strip_prefix /api
+		request_body {
+			max_size 11MB
+		}
+		reverse_proxy backend:8001
+	}
+	handle @health {
+		reverse_proxy frontend:5500
+	}
+	handle @sensory {
+		request_body {
+			max_size 64KB
+		}
+		# Use an existing authenticated endpoint. A successful response body is discarded.
+		forward_auth backend:8001 {
+			uri /atelier/compositions
+		}
+		uri strip_prefix /sensory-api
+		reverse_proxy sensory-rag:8006 {
+			header_up -Authorization
+			header_up -Cookie
+		}
+	}
+	handle @sensoryBrief {
+		request_body {
+			max_size 10MiB
+		}
+		forward_auth backend:8001 {
+			uri /atelier/compositions
+		}
+		reverse_proxy frontend:5500 {
+			header_up -Authorization
+			header_up -Cookie
+		}
+	}
+	handle @private {
+		respond 404
+	}
+	handle {
+		request_body {
+			max_size 11MB
+		}
+		reverse_proxy frontend:5500
+	}
+}

@@ -1,0 +1,15 @@
+services:
+  sensory-rag:
+    image: "${ATELIER_SENSORY_IMAGE:?Set ATELIER_SENSORY_IMAGE to the approved Christelle image}"
+    restart: unless-stopped
+    env_file: "${ATELIER_SENSORY_ENV_FILE:?Set ATELIER_SENSORY_ENV_FILE to the RAG runtime configuration}"
+    volumes:
+      - type: bind
+        source: "${ATELIER_SENSORY_DATA_DIR:?Set ATELIER_SENSORY_DATA_DIR to the approved sensory demo data}"
+        target: /rag-data
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      ollama:
+        condition: service_healthy

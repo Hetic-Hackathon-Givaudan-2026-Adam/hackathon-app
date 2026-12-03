@@ -620,7 +620,7 @@
           : userInput;
         turn = await AtelierAPI.chat(projectState, apiInput, signal);
       } catch (error) {
-        if (signal?.aborted || !error.unavailable || projectState.aiBrief) throw error;
+        if (signal?.aborted || !error.unavailable || projectState.aiBrief || window.AtelierConfig?.publicDeployment) throw error;
         simulation = true;
       }
     }

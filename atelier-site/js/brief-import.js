@@ -50,7 +50,7 @@ window.AtelierBriefImport = (() => {
       return await AtelierAPI.importBrief(file || await exampleFile());
     } catch (error) {
       // refused document (size, format, unreadable) or session: shown in the drop zone
-      if (!error.unavailable) return { error: error.message };
+      if (!error.unavailable || window.AtelierConfig?.publicDeployment) return { error: error.message };
       return simulatedAnalysis(file);
     }
   }

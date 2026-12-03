@@ -38,6 +38,18 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if urlsplit(self.path).path == "/rag-test/health":
             return self.proxy_rag("/health")
+        if urlsplit(self.path).path == "/api/health" and os.getenv("ATELIER_PUBLIC_DEPLOYMENT") == "1":
+            try:
+                with urlopen("http://backend:8001/health", timeout=4) as response:
+                    upstream = json.load(response)
+                models = upstream["ollama"]
+                return self.send_json(200, {
+                    "ollama": {key: models[key] for key in ("chat_model_installed", "embed_model_installed")},
+                    "catalog_available": upstream["catalog_available"],
+                    "search": upstream["search"],
+                })
+            except (OSError, ValueError, KeyError, TypeError):
+                return self.send_json(503, {"detail": "L’API Atelier est indisponible."})
         self.serve_asset()
 
     def do_POST(self):
@@ -132,11 +144,18 @@ class Handler(SimpleHTTPRequestHandler):
         path = unquote(urlsplit(self.path).path)
         if path == "/js/runtime-config.js":
             key = os.getenv("SUPABASE_ANON_KEY", "")
+            production = os.getenv("ATELIER_PUBLIC_DEPLOYMENT") == "1"
+            supabase_url = os.getenv("SUPABASE_URL", "")
+            if production and (not key or not supabase_url.startswith("https://")):
+                self.send_error(503, "Production requires a public Supabase configuration")
+                return
             if not public_key(key):
                 self.send_error(500, "A public Supabase key is required")
                 return
             data = ("window.AtelierRuntime = " + json.dumps({
-                "supabaseUrl": os.getenv("SUPABASE_URL", ""),
+                "supabaseUrl": supabase_url,
+                "publicDeployment": production,
+                "sensoryChatUrl": os.getenv("ATELIER_SENSORY_CHAT_URL", ""),
                 "supabaseKey": key,
                 "apiUrl": os.getenv("ATELIER_API_URL", "http://127.0.0.1:8001"),
                 "chatUrl": os.getenv("ATELIER_CHAT_URL", "http://127.0.0.1:8000"),
@@ -176,6 +195,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 5500), Handler) as server:
-        print("Frontend disponible sur http://localhost:5500", flush=True)
+    host = os.getenv("ATELIER_BIND_HOST", "127.0.0.1")
+    port = int(os.getenv("PORT", "5500"))
+    with ThreadingHTTPServer((host, port), Handler) as server:
+        print(f"Frontend en écoute sur {host}:{port}", flush=True)
         server.serve_forever()

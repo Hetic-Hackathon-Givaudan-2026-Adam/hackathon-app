@@ -42,8 +42,19 @@ window.AtelierSensoryJourney = (() => {
       content.append(input('Votre histoire',state.story,v=>state.story=v,{multiline:true,placeholder:'Votre idée, les senteurs qui vous plaisent, votre marque, ce qui compte pour vous…'}));
       content.append(help('Je ne sais pas trop par où commencer','Vous pouvez parler d’un souvenir, d’un lieu, d’une odeur ou simplement de ce que vous voulez faire ressentir. Vous pourrez compléter votre idée plus tard.'));
       const upload=node('label','Importer un brief · TXT, PDF ou DOCX (10 Mo maximum)','sensory-field');const file=node('input');file.type='file';file.accept='.txt,.pdf,.docx';upload.append(file);
-      file.addEventListener('change',async()=>{const f=file.files[0];if(!f)return;if(f.size>10*1024*1024){say('Le fichier dépasse 10 Mo.');return;}say('Lecture du document sur ce serveur local…');const rev=state.revision;
-        try{const response=await fetch('/sensory/brief',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Filename':encodeURIComponent(f.name)},body:f});const data=await response.json();if(!response.ok)throw Error(data.detail||'Lecture impossible.');if(page!==3||rev!==state.revision)return;
+      file.addEventListener('change',async()=>{const f=file.files[0];if(!f)return;if(f.size>10*1024*1024){say('Le fichier dépasse 10 Mo.');return;}say('Lecture du document sur le serveur Atelier…');const rev=state.revision;
+        try {
+          let data;
+          if (window.AtelierAPI) {
+            data = await window.AtelierAPI.sensoryBrief(f);
+          } else {
+            const response = await fetch('/sensory/brief', {
+              method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent(f.name) }, body: f,
+            });
+            data = await response.json();
+            if (!response.ok) throw Error(data.detail || 'Lecture impossible.');
+          }
+          if (page !== 3 || rev !== state.revision) return;
           const box=node('div',undefined,'sensory-review');let text=data.text;box.append(input('Texte extrait · relisez avant de l’utiliser',text,v=>text=v,{multiline:true}),button('Utiliser ce texte',()=>{state.story=text;state.fileName=f.name;changed();render();}));content.append(box);say('Document lu. Son texte ne sera ajouté qu’après votre validation.');
         }catch(e){say(`${e.message} Vous pouvez aussi coller le texte dans « Votre histoire ».`);}});content.append(upload);
       const board=node('label','Ajouter une image d’inspiration (facultatif)','sensory-field'),photo=node('input');photo.type='file';photo.accept='image/*';const preview=node('img',undefined,'sensory-board');preview.alt='Votre image d’inspiration';preview.hidden=!inspirationURL;if(inspirationURL)preview.src=inspirationURL;
@@ -69,7 +80,23 @@ window.AtelierSensoryJourney = (() => {
       }
     }
     async function retrieve(){if(controller)return;if(!M.approved(state)){say('Confirmez votre brief avant la recherche.');return;}const active=new AbortController();controller=active;const revision=state.revision;const timer=setTimeout(()=>active.abort(),180000);const search=content.querySelector('[data-search]');if(search){search.disabled=true;search.textContent='Recherche en cours…';}say('Recherche dans le catalogue avec le modèle…');
-      try{const body=M.payload(state),base=window.AtelierConfig?.chatUrl||window.AtelierRuntime?.chatUrl;if(!base)throw Error('Adresse du RAG non configurée.');const response=await fetch(base.replace(/\/$/,'')+'/atelier/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:active.signal});if(!response.ok)throw Error(`Le RAG a répondu ${response.status}.`);const turn=await response.json();if(page!==10||revision!==state.revision)return;const returned=Array.isArray(turn.blends)?turn.blends:[];state.references=M.references(state,returned).slice(0,3);render();if(!state.references.length)say(returned.length?'Les références reçues contredisent des exclusions visibles dans leurs fiches : elles ont été écartées. Vous pouvez modifier le brief ou préparer un échange avec un expert.':turn.message||'Aucune référence reçue. Précisez votre direction ou préparez le brief pour un expert.');else say(`${state.references.length} référence(s) reçue(s). ${returned.length>state.references.length?'Des fiches mentionnant une note exclue ont été écartées.':''}`);}
+      try {
+        const body = M.payload(state);
+        let turn;
+        if (window.AtelierConfig?.publicDeployment) {
+          if (!window.AtelierAPI) throw Error('Connectez-vous pour utiliser la recherche du catalogue.');
+          turn = await window.AtelierAPI.sensoryChat(body, active.signal);
+        } else {
+          const base = window.AtelierConfig?.chatUrl || window.AtelierRuntime?.chatUrl;
+          if (!base) throw Error('Adresse du RAG non configurée.');
+          const response = await fetch(base.replace(/\/$/, '') + '/atelier/chat', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body), signal: active.signal,
+          });
+          if (!response.ok) throw Error(`Le RAG a répondu ${response.status}.`);
+          turn = await response.json();
+        }
+        if(page!==10||revision!==state.revision)return;const returned=Array.isArray(turn.blends)?turn.blends:[];state.references=M.references(state,returned).slice(0,3);render();if(!state.references.length)say(returned.length?'Les références reçues contredisent des exclusions visibles dans leurs fiches : elles ont été écartées. Vous pouvez modifier le brief ou préparer un échange avec un expert.':turn.message||'Aucune référence reçue. Précisez votre direction ou préparez le brief pour un expert.');else say(`${state.references.length} référence(s) reçue(s). ${returned.length>state.references.length?'Des fiches mentionnant une note exclue ont été écartées.':''}`);}
       catch(e){if(page===10&&controller===active)say(e.name==='AbortError'?'La recherche n’a pas abouti dans le délai prévu. Votre brief est conservé.':e.message);}finally{clearTimeout(timer);if(controller===active)controller=null;if(search?.isConnected){search.disabled=false;search.textContent='Rechercher les références';}}
     }
     function revealScreen(){content.append(node('p','Références d’inspiration du catalogue expérimental. Ce ne sont pas des assemblages Givaudan disponibles à la commande. Compatibilité, certifications et disponibilité restent à vérifier.'));

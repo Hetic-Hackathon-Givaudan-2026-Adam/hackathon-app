@@ -42,16 +42,36 @@ window.AtelierAPI = (() => {
     return { Authorization: `Bearer ${data.session.access_token}` };
   }
 
-  // The conversation engine is local and needs no account token (it stores nothing).
+  // The external Christelle test engine does not receive Supabase credentials.
   api.chat = async (projectState, userInput, signal) => request("/atelier/chat", {
     method: "POST",
     signal,
-    headers: { "Content-Type": "application/json" },
+    headers: { ...(config.publicDeployment || (!config.christelleRagEnabled && config.chatUrl === config.apiUrl) ? await token() : {}), "Content-Type": "application/json" },
     body: JSON.stringify({
       projectState, userInput,
       context: { rejectedBlends: AtelierStore.rejectedBlends() },
     }),
   }, config.chatTimeoutMs, config.chatUrl);
+
+  api.sensoryBrief = async (file) => request("/sensory/brief", {
+    method: "POST",
+    headers: {
+      ...(config.publicDeployment ? await token() : {}),
+      "Content-Type": "application/octet-stream",
+      "X-Filename": encodeURIComponent(file.name),
+    },
+    body: file,
+  }, config.importTimeoutMs, "");
+
+  api.sensoryChat = async (payload, signal) => {
+    const base = (config.sensoryChatUrl || config.chatUrl).replace(/\/+$/, "");
+    return request("/atelier/chat", {
+      method: "POST",
+      signal,
+      headers: { ...await token(), "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }, 180000, base);
+  };
 
   api.personalRag = async (body, signal) => request("/rag-test/chat", {
     method: "POST", signal, headers: {"Content-Type":"application/json"}, body:JSON.stringify(body),
