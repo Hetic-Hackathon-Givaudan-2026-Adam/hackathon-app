@@ -75,6 +75,10 @@ body.has-welcome .composer { visibility: hidden; }
 }
 
 /* soft halo, slowly turning */
+.welcome-halo,
+.welcome-ring,
+.welcome-drops,
+.nota { pointer-events: none; }
 .welcome-halo {
   position: absolute;
   width: min(92%, 460px);
@@ -604,7 +608,9 @@ body.has-welcome .composer { visibility: hidden; }
   top: -50%;
   height: 190%;
 }
-[data-domain="consumer"] .product-visual img {
+[data-domain="consumer"] .product-visual img,
+[data-domain="active"] .product-visual img,
+[data-domain="ingredients"] .product-visual img {
   inset: auto auto 0 4%;
   width: 83%;
   height: 100%;

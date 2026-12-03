@@ -123,22 +123,22 @@
     { key: "active", label: "Actifs cosmétiques", en: "Active Beauty", img: "active-beauty",
       prompt: "Décrivez-moi le soin que vous imaginez et l’effet que vous recherchez. Ces éléments serviront à préparer votre brief.",
       products: [
-        ["Crèmes hydratantes", "Crème hydratante"],
-        ["Sérums anti-âge", "Sérum anti-âge"],
-        ["Soins anti-taches", "Soin anti-taches"],
-        ["Soins pour peaux sensibles", "Soin pour peaux sensibles"],
-        ["Masques pour le visage", "Masque pour le visage"],
-        ["Soins capillaires", null, "Quel soin capillaire imaginez-vous, et qu’aimeriez-vous qu’il apporte à votre clientèle ?"],
+        ["Crèmes hydratantes", "Crème hydratante", null, "creme-hydratante"],
+        ["Sérums anti-âge", "Sérum anti-âge", null, "serum-anti-age"],
+        ["Soins anti-taches", "Soin anti-taches", null, "soin-anti-taches"],
+        ["Soins pour peaux sensibles", "Soin pour peaux sensibles", null, "peaux-sensibles"],
+        ["Masques pour le visage", "Masque pour le visage", null, "masque-visage"],
+        ["Soins capillaires", null, "Quel soin capillaire imaginez-vous, et qu’aimeriez-vous qu’il apporte à votre clientèle ?", "soin-capillaire"],
       ],
       text: "Des soins qui agissent sur la peau et les cheveux." },
     { key: "ingredients", label: "Ingrédients de parfumerie", en: "Fragrance Ingredients", img: "fragrance-ingredients",
       prompt: "Racontez-moi votre création. Quelle note ou quelle matière recherchez-vous, et pour quel usage ?",
       products: [
-        ["Huiles essentielles"],
-        ["Extraits naturels"],
-        ["Molécules odorantes"],
-        ["Matières premières aromatiques"],
-        ["Ingrédients de spécialité"],
+        ["Huiles essentielles", null, null, "huiles-essentielles"],
+        ["Extraits naturels", null, null, "extraits-naturels"],
+        ["Molécules odorantes", null, null, "molecules-odorantes"],
+        ["Matières premières aromatiques", null, null, "matieres-premieres-aromatiques"],
+        ["Ingrédients de spécialité", null, null, "ingredients-specialite"],
       ],
       text: "Des matières premières pour vos propres créations." },
   ];
@@ -156,7 +156,7 @@
     screen.innerHTML = `
       <header class="domains-heading">
         <p class="welcome-eyebrow">Le point de départ</p>
-        <h2 class="domains-title" id="domains-title" tabindex="-1">Dans quel univers imaginez-vous <em>votre <span class="domains-title-end">création</span></em><span class="domains-title-end">&nbsp;?</span></h2>
+        <h2 class="domains-title" id="domains-title" tabindex="-1">Pour commencer, choisissez le domaine qui correspond à <em>votre idée</em>.</h2>
       </header>
       <ul class="domains-grid" role="list"></ul>`;
     const stage = root.querySelector(".welcome-stage");
@@ -193,7 +193,7 @@
     const eyebrow = screen.querySelector(".welcome-eyebrow");
     const progress = root.querySelector(".welcome-progress");
     const domainGrid = screen.querySelector(".domains-grid");
-    const previousTitle = title.textContent;
+    const previousTitle = Array.from(title.childNodes, node => node.cloneNode(true));
     const previousEyebrow = eyebrow.textContent;
     const products = document.createElement("section");
     products.className = "welcome-products";
@@ -209,9 +209,10 @@
       domainGrid.hidden = false;
       root.classList.remove("is-products", "is-illustrated-products");
       progress.setAttribute("aria-valuenow", "15");
-      title.textContent = previousTitle;
+      title.replaceChildren(...previousTitle.map(node => node.cloneNode(true)));
       eyebrow.textContent = previousEyebrow;
-      previousButton.focus();
+      root.scrollTop = 0;
+      previousButton.focus({ preventScroll: true });
     });
 
     domain.products.forEach(([category, product, question, artwork], index) => {
@@ -225,7 +226,9 @@
         const visual = document.createElement("span");
         visual.className = `product-visual product-visual--${artwork}`;
         const image = document.createElement("img");
-        image.src = `assets/produits/${artwork}.webp`;
+        image.src = ["active", "ingredients"].includes(domain.key)
+          ? `assets/products/cutouts/${artwork}.png`
+          : `assets/produits/${artwork}.webp`;
         image.alt = "";
         image.decoding = "async";
         visual.append(image);
