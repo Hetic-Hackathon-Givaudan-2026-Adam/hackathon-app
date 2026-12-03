@@ -349,6 +349,13 @@
 }
 .tell-guide { border-style: solid; border-color: var(--line); background: transparent; }
 .tell-formats { color: var(--ink-quiet); letter-spacing: 0.01em; }
+.tell-error { margin: 12px 0 0; padding: 10px 14px; border: 1px solid #e8a4b8; border-radius: 12px; background: #fff3f6; color: #a71a49; font: 400 .9rem/1.5 var(--font-body); overflow-wrap: anywhere; }
+.tell-error[hidden] { display: none; }
+.sensory-sample-form { display: grid; gap: 18px; min-width: 0; }
+.sensory-sample-form .sensory-primary { justify-self: start; }
+.sensory-order-recap { display: grid; gap: 6px; margin: 0; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); }
+.sensory-order-recap dt { margin-top: 10px; font-size: .8rem; color: var(--ink-quiet); }
+.sensory-order-recap dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 /* ---------------- notebooks: « Votre histoire » and the journey's carnet ---------------- */
 .story-book,
@@ -826,4 +833,29 @@ body.studio-page {
   .sensory-card span { padding-inline: 14px; }
   .domain-text { left: 18px; bottom: 16px; }
   .domain-card::after { inset: 7px; }
+}
+
+/* Racontez-moi follows the space left by the sidebar, not the full window. */
+body.has-welcome { overflow: hidden; }
+.welcome { container: nota-panel / inline-size; overscroll-behavior: contain; }
+.welcome.is-domains.is-products.is-tell .welcome-inner { width: min(1040px,calc(100% - 48px)); margin-inline: auto; padding: 24px 0 max(32px,env(safe-area-inset-bottom)); }
+.welcome.is-tell .welcome-progress { width: auto; margin-inline: 24px; }
+.welcome.is-tell .welcome-stage { padding-left: 64px; min-height: 76px; }
+.welcome.is-tell .nota { left: 0; width: 52px; }
+.tell-form, .tell-layout > * { min-width: 0; }
+.tell-layout .story-book { margin-inline: 8px; overflow-wrap: anywhere; }
+.tell-actions > * { max-width: 100%; white-space: normal; }
+@container nota-panel (max-width: 820px) {
+  .tell-layout { grid-template-columns: minmax(0,1fr); gap: 28px; }
+  .tell-layout .story-book { min-height: 180px; transform: none; }
+  .tell-field textarea { min-height: 160px; }
+  .tell-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tell-actions > * { width: 100%; margin: 0; justify-content: center; order: 0; }
+  .tell-actions .tell-send { grid-column: 1 / -1; }
+}
+@container nota-panel (max-width: 460px) {
+  .welcome.is-domains.is-products.is-tell .welcome-inner { width: calc(100% - 32px); padding-top: 20px; }
+  .tell-actions { grid-template-columns: minmax(0,1fr); }
+  .tell-field textarea { padding: 16px; }
+  .tell-formats { margin-inline: 0; }
 }

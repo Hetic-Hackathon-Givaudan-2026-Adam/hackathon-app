@@ -45,7 +45,20 @@ window.AtelierSensoryModel = (() => {
     business:{target:[],positioning:'',market:'',production:'',launch:''},exclusions:'',requirements:'',direction:'',directionEdited:false,
     provisional:false,revision:0,confirmed:null,references:[],selected:[],ratings:{},sampleSimulated:false}; }
   const find = (list,id) => list.find(item=>item.id===id);
-  function touch(state) { state.revision++;state.confirmed=null;state.references=[];state.selected=[];state.ratings={};state.sampleSimulated=false; }
+  function customerFirstName(value) {
+    if(typeof value!=='string')return '';
+    const name=value.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
+    return !name || name.toLocaleLowerCase('fr')==='client' ? '' : name;
+  }
+  function ideaAcknowledgement(value) {
+    const name=customerFirstName(value);
+    return `Merci${name?', '+name:''}, je garde votre idée en tête. Explorons maintenant l’univers que vous imaginez.`;
+  }
+  function guidedIntroduction(value) {
+    const name=customerFirstName(value);
+    return `Pas de souci${name?', '+name:''}, vous n’avez pas besoin d’avoir une idée précise. Commençons par une inspiration : si votre création évoquait une saison, laquelle choisiriez-vous ?`;
+  }
+  function touch(state) { state.revision++;state.recommendationWarning='';state.confirmed=null;state.references=[];state.selected=[];state.ratings={};state.sampleSimulated=false;state.sampleStage=null;state.sampleReceipt=null; }
   function toggle(state,field,id,limit) {
     const list=field==='seasons'?seasons:field==='sounds'?sounds:field==='moments'?moments:field==='podium'?foods:null;
     if(!list || !find(list,id)) return false;
@@ -64,8 +77,34 @@ window.AtelierSensoryModel = (() => {
     return [...new Set([...state.seasons.map(id=>find(seasons,id)?.direction),...state.sounds.map(id=>find(sounds,id)?.direction),
       ...state.podium.map(id=>find(foods,id)?.direction)].filter(Boolean))].join(' · ');
   }
-  function signature(s) { return JSON.stringify([s.context,s.story,s.seasons,s.sounds,s.character,s.podium,s.moments,s.business,s.exclusions,s.requirements,s.direction,s.provisional]); }
-  function confirm(s) { s.confirmed=signature(s); }
+  function sourceSignature(s) { return JSON.stringify([s.context,s.story,s.seasons,s.sounds,s.character,s.podium,s.moments,s.business,s.exclusions,s.requirements,s.direction,s.provisional]); }
+  const phrasePart=value=>String(value||'').replace(/[\r\n]+/g,' ').replace(/[.!?]+(?=\s|$)/g,',').replace(/\s+/g,' ').replace(/[ ,;]+$/,'').trim();
+  function prepareSentence(s) {
+    const source=sourceSignature(s);
+    if(s.requestSource===source && typeof s.requestSentence==='string')return s.requestSentence;
+    const products={'Parfums de luxe':'un parfum haut de gamme','Eaux de parfum':'une eau de parfum','Eaux de toilette':'une eau de toilette','Parfums de niche':'un parfum de niche','Brumes parfumées':'une brume parfumée'};
+    const parts=[`Je souhaite créer ${products[s.context.category] || `un produit de type « ${phrasePart(s.context.category)} »`}`];
+    const direction=phrasePart(s.direction || s.story);
+    if(direction)parts.push(`avec cette intention : ${direction}`);
+    const selectedSeasons=s.seasons.map(id=>find(seasons,id)?.name).filter(Boolean);
+    if(selectedSeasons.length)parts.push(`pour ${selectedSeasons.join(' et ').toLocaleLowerCase('fr')}`);
+    if(s.character.presence!==null)parts.push(`avec une présence ${s.character.presence<34?'discrète':s.character.presence>66?'affirmée':'modérée'}`);
+    if(s.character.character!==null)parts.push(`au caractère ${s.character.character<34?'doux':s.character.character>66?'intense':'équilibré'}`);
+    const inspirations=[...s.sounds.map(id=>find(sounds,id)?.name),...s.podium.map(id=>find(foods,id)?.name)].filter(Boolean);
+    if(inspirations.length)parts.push(`avec pour inspirations à interpréter : ${inspirations.join(', ')}`);
+    const occasions=s.moments.map(id=>find(moments,id)?.name).filter(Boolean);
+    if(occasions.length)parts.push(`pour ces occasions : ${occasions.join(', ')}`);
+    if(s.exclusions.trim() && s.exclusions.trim().toLocaleLowerCase('fr')!=='à définir')parts.push(`senteurs à éviter : ${phrasePart(s.exclusions)}`);
+    if(s.requirements.trim() && s.requirements.trim().toLocaleLowerCase('fr')!=='à définir')parts.push(`exigences à vérifier : ${phrasePart(s.requirements)}`);
+    s.requestSentence=parts.join(' ; ')+'.';s.requestSource=source;
+    return s.requestSentence;
+  }
+  function signature(s) { return JSON.stringify([sourceSignature(s),s.requestSentence]); }
+  function confirm(s) {
+    prepareSentence(s);
+    if(s.requestSentence.trim().length<3 || s.requestSentence.length>2000)throw new Error('La phrase doit contenir entre 3 et 2 000 caractères.');
+    s.confirmed=signature(s);
+  }
   const approved=s=>s.confirmed!==null && s.confirmed===signature(s);
   const unknown=value=>value || 'À définir';
   function summary(s) {
@@ -80,7 +119,7 @@ window.AtelierSensoryModel = (() => {
       `Public visé : ${unknown(s.business.target.join(', '))}`,`Positionnement : ${unknown(s.business.positioning)}`,
       `Marché : ${unknown(s.business.market)}`,`Quantité annuelle de produits finis : ${unknown(s.business.production)}`,
       `Lancement : ${unknown(s.business.launch)}`,`Senteurs à éviter : ${unknown(s.exclusions)}`,
-      `Exigences à vérifier : ${unknown(s.requirements)}`,`Direction olfactive relue par le client : ${unknown(s.direction)}`,
+      `Exigences à vérifier : ${unknown(s.requirements)}`,`Direction olfactive relue par le client : ${unknown(s.direction)}`,`Phrase confirmée pour la recherche : ${unknown(s.requestSentence)}`,
       'Les images et les sons sont des inspirations. Compatibilité, formulation et disponibilité restent à vérifier avec un parfumeur.'].join('\n');
   }
   function payload(s) {
@@ -92,7 +131,7 @@ window.AtelierSensoryModel = (() => {
   const normal=text=>String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const noteAliases=[['vanille','vanilla'],['fraise','strawberry','strawberries'],['rose'],['lavande','lavender'],['menthe','mint'],['musc','musk'],['patchouli'],['coco','coconut'],['cannelle','cinnamon'],['cuir','leather']];
   function references(s,items) {
-    const negatives=[...normal(s.direction+' . '+s.story).matchAll(/\b(?:sans|eviter|pas de|exclure)\s+([^.;]+)/g)].map(m=>m[1]);
+    const negatives=[...normal(s.direction+' . '+s.story+' . '+(s.requestSentence||'')).matchAll(/\b(?:sans|eviter|pas de|exclure)\s+([^.;]+)/g)].map(m=>m[1]);
     const excluded=normal(s.exclusions)+' '+negatives.join(' ');
     const groups=noteAliases.filter(aliases=>aliases.some(word=>new RegExp(`\\b${word}\\b`).test(excluded)));
     return items.filter(ref=>{
@@ -103,5 +142,18 @@ window.AtelierSensoryModel = (() => {
     });
   }
   function feedback(s) { const values=Object.values(s.ratings).filter(v=>Number.isInteger(v)&&v>=1&&v<=5);return {count:values.length,atLeastOneGood:values.some(v=>v>=4)}; }
-  return {seasons,sounds,foods,moments,axes,create,find,touch,toggle,move,suggestions,summary,confirm,approved,payload,feedback,references};
+  function sampleError(s,draft) {
+    if(!approved(s))return 'Confirmez votre brief avant de préparer un échantillon.';
+    if(!s.references.some((r,i)=>s.selected.includes(String(r.id||i))))return 'Retenez au moins une référence d’inspiration.';
+    if(!draft.recipient?.trim())return 'Indiquez le destinataire.';
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email?.trim()||''))return 'Indiquez un email valide.';
+    if(!draft.address?.trim())return 'Indiquez l’adresse de réception souhaitée.';
+    return null;
+  }
+  function confirmSample(s,draft) {
+    const error=sampleError(s,draft);if(error)throw new Error(error);
+    s.sampleReceipt={number:'SIM-'+Date.now().toString(36).toUpperCase(),draft:{...draft},references:s.selected.slice(),brief:s.requestSentence};s.sampleSimulated=true;
+    return s.sampleReceipt;
+  }
+  return {seasons,sounds,foods,moments,axes,create,find,customerFirstName,ideaAcknowledgement,guidedIntroduction,touch,toggle,move,suggestions,prepareSentence,summary,confirm,approved,payload,feedback,references,sampleError,confirmSample};
 })();
