@@ -82,6 +82,7 @@
         <div class="thread" id="thread"></div>
         <!-- new assistant messages are read here (the thread itself is not live, to avoid reading the chips) -->
         <p class="sr-only" id="announcer" aria-live="polite"></p>
+        <p id="conversation-delete-feedback" role="status" hidden></p>
 
         <form class="composer" id="composer" autocomplete="off" hidden>
           <label class="sr-only" for="composer-input">Votre réponse</label>
@@ -151,7 +152,7 @@
 
   <script src="js/ui.js"></script>
   <script src="js/samples.js"></script>
-  <script src="js/data.js"></script>
+  <script src="js/data.js?v=20261203-conversation-delete"></script>
   <script src="js/store.js"></script>
   <script src="js/orders.js"></script>
   <script src="js/scenario.js?v=20261201-product-choices"></script>
@@ -167,7 +168,7 @@
   <script src="js/sensory-model.js"></script>
   <script src="js/sensory-journey.js"></script>
   <script src="js/welcome.js"></script>
-  <script src="js/creer-projet.js?v=20261201-strawberry-photos"></script>
+  <script src="js/creer-projet.js?v=20261203-conversation-delete"></script>
   <script src="js/dictation.js?v=20261201-dictation"></script>
 </body>
 </html>
