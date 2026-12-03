@@ -38,6 +38,18 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if urlsplit(self.path).path == "/rag-test/health":
             return self.proxy_rag("/health")
+        if urlsplit(self.path).path == "/api/health" and os.getenv("ATELIER_PUBLIC_DEPLOYMENT") == "1":
+            try:
+                with urlopen("http://backend:8001/health", timeout=4) as response:
+                    upstream = json.load(response)
+                models = upstream["ollama"]
+                return self.send_json(200, {
+                    "ollama": {key: models[key] for key in ("chat_model_installed", "embed_model_installed")},
+                    "catalog_available": upstream["catalog_available"],
+                    "search": upstream["search"],
+                })
+            except (OSError, ValueError, KeyError, TypeError):
+                return self.send_json(503, {"detail": "L’API Atelier est indisponible."})
         self.serve_asset()
 
     def do_POST(self):
@@ -51,6 +63,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, {"text": text})
             except (ValueError, UnicodeError) as error:
                 return self.send_json(422, {"detail": str(error)})
+        if urlsplit(self.path).path == "/sensory/recommend":
+            return self.recommend()
         if urlsplit(self.path).path == "/rag-test/import":
             if not self.rag_enabled():
                 return self.send_json(404, {"detail": "Le RAG personnel est désactivé sur ce serveur."})
@@ -121,6 +135,44 @@ class Handler(SimpleHTTPRequestHandler):
         except (URLError, OSError, ValueError):
             return self.send_json(503, {"detail": "Le RAG local ne répond pas. Vérifiez le serveur sur le port 8004, puis réessayez."})
 
+    # the recommendation engine (POST /recommend of the Givaudan AI API): only the client's
+    # validated sentence is forwarded, never a Supabase token, cookie or identity
+    def recommend(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 12000:
+                raise ValueError()
+            body = json.loads(self.rfile.read(length))
+            query = body.get("query") if isinstance(body, dict) else None
+            if not isinstance(query, str) or not 3 <= len(query.strip()) <= 2000:
+                raise ValueError()
+        except (ValueError, UnicodeError):
+            return self.send_json(422, {"detail": "La phrase doit contenir de 3 à 2 000 caractères."})
+        base = os.getenv("ATELIER_RECOMMEND_API_URL", "").strip().rstrip("/")
+        if not base:
+            return self.send_json(503, {"detail": "Le moteur de recommandation n’est pas configuré."})
+        try:
+            target = urlsplit(base)
+        except ValueError:
+            return self.send_json(503, {"detail": "L’adresse du moteur de recommandation n’est pas valide."})
+        local = target.scheme == "http" and target.hostname in {"127.0.0.1", "localhost"}
+        if not target.hostname or not (target.scheme == "https" or local) or target.username or target.password or target.query or target.fragment:
+            return self.send_json(503, {"detail": "L’adresse du moteur de recommandation n’est pas valide."})
+        data = json.dumps({"query": query.strip(), "top_k": 3}, ensure_ascii=False).encode()
+        try:
+            request = Request(base + "/recommend", data=data, headers={
+                "Content-Type": "application/json; charset=utf-8", "Accept": "application/json",
+                "ngrok-skip-browser-warning": "1", "User-Agent": "atelier-local"})
+            with urlopen(request, timeout=300) as response:
+                result = json.load(response)
+            return self.send_json(200, result)
+        except HTTPError as error:
+            return self.send_json(502, {"detail": f"Le moteur de recommandation a répondu {error.code}. Réessayez dans un instant."})
+        except TimeoutError:
+            return self.send_json(504, {"detail": "Le moteur de recommandation n’a pas répondu à temps. Réessayez dans un instant."})
+        except (URLError, OSError, ValueError):
+            return self.send_json(503, {"detail": "Le moteur de recommandation ne répond pas. Vérifiez qu’il est bien lancé, puis réessayez."})
+
     def rag_enabled(self):
         return os.getenv("ATELIER_RAG_TEST_MODE") == "1" or os.getenv("ATELIER_PERSONAL_RAG_MODE") == "1"
 
@@ -132,11 +184,18 @@ class Handler(SimpleHTTPRequestHandler):
         path = unquote(urlsplit(self.path).path)
         if path == "/js/runtime-config.js":
             key = os.getenv("SUPABASE_ANON_KEY", "")
+            production = os.getenv("ATELIER_PUBLIC_DEPLOYMENT") == "1"
+            supabase_url = os.getenv("SUPABASE_URL", "")
+            if production and (not key or not supabase_url.startswith("https://")):
+                self.send_error(503, "Production requires a public Supabase configuration")
+                return
             if not public_key(key):
                 self.send_error(500, "A public Supabase key is required")
                 return
             data = ("window.AtelierRuntime = " + json.dumps({
-                "supabaseUrl": os.getenv("SUPABASE_URL", ""),
+                "supabaseUrl": supabase_url,
+                "publicDeployment": production,
+                "sensoryChatUrl": os.getenv("ATELIER_SENSORY_CHAT_URL", ""),
                 "supabaseKey": key,
                 "apiUrl": os.getenv("ATELIER_API_URL", "http://127.0.0.1:8001"),
                 "chatUrl": os.getenv("ATELIER_CHAT_URL", "http://127.0.0.1:8000"),
@@ -176,6 +235,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 5500), Handler) as server:
-        print("Frontend disponible sur http://localhost:5500", flush=True)
+    host = os.getenv("ATELIER_BIND_HOST", "127.0.0.1")
+    port = int(os.getenv("PORT", "5500"))
+    with ThreadingHTTPServer((host, port), Handler) as server:
+        print(f"Frontend en écoute sur {host}:{port}", flush=True)
         server.serve_forever()

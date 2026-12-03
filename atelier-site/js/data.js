@@ -137,6 +137,15 @@ window.AtelierData = (() => {
     }
   }
 
+  async function deleteConversations(ids) {
+    const deleted = [], failed = [];
+    for (const id of new Set(ids)) {
+      try { await deleteConversation(id); deleted.push(id); }
+      catch (error) { failed.push({ id, message: error.message }); }
+    }
+    return { deleted, failed };
+  }
+
   async function send(projectId, content) {
     const { id, role } = AtelierSession.get();
     const row = value(await supabaseClient.from("project_messages").insert({
@@ -174,7 +183,7 @@ window.AtelierData = (() => {
 
   return {
     get ready() { return loading ||= load().catch((error) => { report(error); return false; }); },
-    load, report, saveProject, renameProject, canDeleteConversation, deleteConversation, send, markRead, value, savePreference,
+    load, report, saveProject, renameProject, canDeleteConversation, deleteConversation, deleteConversations, send, markRead, value, savePreference,
     preference: (key, fallback = []) => structuredClone(preferences[key] ?? fallback),
     projects: () => projects.filter((p) => !p.deletedAt),
     deletedProjects: () => projects.filter((p) => p.deletedAt),

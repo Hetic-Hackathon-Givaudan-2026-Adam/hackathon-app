@@ -1,7 +1,8 @@
 /* =========================================================
    Givaudan Atelier — welcome screen: Nota introduces herself
-   NotaWelcome.show(onStart) is called by js/creer-projet.js on a new project;
-   « Commencer » (or Échap) hides it and hands over to the chat.
+   NotaWelcome.show(onChoose, onSkip) is called by js/creer-projet.js on a new project:
+   « Commencer » → domain → product → « Racontez-moi », then the chat takes over
+   (Échap hands over at any point).
    ========================================================= */
 (() => {
   "use strict";
@@ -147,91 +148,6 @@
     return DOMAINS.find((domain) => domain.key === key)?.label;
   }
 
-  const PROJECT_STAGES = [
-    {key:"idea", label:"J’ai une idée à explorer", description:"Une envie, une inspiration… tout peut encore se dessiner.",
-      icon:'<path d="M9 18h6M10 21h4M8 13a6 6 0 1 1 8 0c-1 .9-1 1.8-1 2.5H9c0-.7 0-1.6-1-2.5Z"/>',
-      prompt:"Une idée encore floue suffit pour commencer. Racontez-moi le parfum que vous imaginez, avec vos propres mots."},
-    {key:"concept", label:"Mon concept est bien défini", description:"Vous avez une direction et souhaitez lui donner forme.",
-      icon:'<path d="M14 3H6v18h12V7l-4-4ZM14 3v5h5M9 12h6M9 16h6"/>',
-      prompt:"Nous pouvons partir de votre concept. Décrivez-le ou collez votre brief dans la conversation ; nous préciserons les points utiles ensemble."},
-    {key:"testing", label:"Je teste déjà des pistes", description:"Vous souhaitez affiner ou comparer vos premiers essais.",
-      icon:'<path d="M9 3h6M10 3v7L5 19a1.4 1.4 0 0 0 1.3 2h11.4a1.4 1.4 0 0 0 1.3-2l-5-9V3M8 15h8"/>',
-      prompt:"Parlons de vos premiers essais. Décrivez les pistes déjà testées et ce que vous souhaitez conserver ou faire évoluer."},
-    {key:"launch", label:"Je prépare le lancement", description:"Votre projet avance : préparons les prochaines étapes.",
-      icon:'<path d="m14 4 6-1-1 6-8 8-4-4 7-9ZM7 13l-3 1-1 5 5-1M11 17l-1 4M7 9 3 10"/><circle cx="16" cy="7" r="1"/>',
-      prompt:"Vous préparez le lancement. Racontez-moi votre concept et les éléments déjà définis ; nous aborderons ensuite le marché, les quantités et le calendrier."},
-    {key:"evolution", label:"Je fais évoluer un produit existant", description:"Vous souhaitez renouveler une création déjà en place.",
-      icon:'<path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/>',
-      prompt:"Partons de l’existant. Décrivez votre produit actuel et les changements que vous aimeriez apporter à sa fragrance."},
-  ];
-
-  function showProjectStage(root, screen, products, previousButton, domain, category, product, onChoose) {
-    const title = screen.querySelector(".domains-title");
-    const eyebrow = screen.querySelector(".welcome-eyebrow");
-    const previousTitle = Array.from(title.childNodes, node => node.cloneNode(true));
-    const previousEyebrow = eyebrow.textContent;
-    const panel = document.createElement("section");
-    panel.className = "welcome-project-stage";
-    panel.setAttribute("aria-labelledby", title.id);
-    panel.innerHTML = `
-      <button type="button" class="products-back">← Changer de type de parfum</button>
-      <p class="project-stage-intro">Quelques repères pour adapter la suite à vos besoins.</p>
-      <ul class="project-stage-grid" role="list"></ul>
-      <p class="project-stage-note">Votre choix nous guide. Votre idée peut encore évoluer.</p>`;
-    const back = panel.querySelector(".products-back");
-    back.addEventListener("click", () => {
-      panel.remove();
-      products.hidden = false;
-      root.classList.remove("is-project-stage");
-      root.classList.toggle("is-illustrated-products", domain.products.some(([, , , artwork]) => artwork));
-      root.querySelector(".welcome-progress").setAttribute("aria-valuenow", "30");
-      title.replaceChildren(...previousTitle.map(node => node.cloneNode(true)));
-      eyebrow.textContent = previousEyebrow;
-      root.scrollTop = 0;
-      previousButton.focus({preventScroll:true});
-    });
-    const grid = panel.querySelector(".project-stage-grid");
-    PROJECT_STAGES.forEach(stage => {
-      const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "product-choice project-stage-choice";
-      button.innerHTML = `<span class="project-stage-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${stage.icon}</svg></span>
-        <span class="project-stage-copy"><strong>${stage.label}</strong><span>${stage.description}</span></span>`;
-      button.addEventListener("click", () => {
-          if (window.AtelierSensoryJourney) {
-            panel.hidden = true;
-            AtelierSensoryJourney.start(root, screen, {
-              domain:domain.label, domainKey:domain.key, category, product,
-              projectStage:stage.label, projectStageKey:stage.key,
-            }, () => { panel.hidden = false; }, turn => hide(() => onChoose(domain.key, category, turn)));
-            return;
-          }
-        panel.querySelectorAll("button").forEach(control => { control.disabled = true; });
-        hide(() => onChoose(domain.key, category, {
-          message:stage.prompt,
-          step:product ? "ambiance" : "product",
-          sideQuestion:true,
-          localOnly:Boolean(window.AtelierConfig?.christelleRagEnabled || window.AtelierConfig?.personalRagEnabled),
-          userLabel:`${category} · ${stage.label}`,
-          placeholder:"Racontez-moi votre idée…",
-          projectUpdates:{domain:domain.label,productCategory:category,projectStage:stage.label,projectStageKey:stage.key,...(product ? {product} : {})},
-        }));
-      });
-      item.append(button);
-      grid.append(item);
-    });
-    products.hidden = true;
-    screen.append(panel);
-    root.classList.remove("is-illustrated-products");
-    root.classList.add("is-project-stage");
-    root.querySelector(".welcome-progress").setAttribute("aria-valuenow", "45");
-    eyebrow.textContent = category;
-    title.innerHTML = "Où en êtes-vous dans <em>votre projet</em>&nbsp;?";
-    root.scrollTop = 0;
-    title.focus({preventScroll:true});
-  }
-
   function showDomains(onChoose) {
     const root = el;
     root.classList.add("is-domains");
@@ -324,20 +240,21 @@
       name.textContent = category;
       button.append(name);
       button.addEventListener("click", () => {
-        if (domain.key === "fine") {
-          showProjectStage(root, screen, products, button, domain, category, product, onChoose);
-          return;
-        }
-        hide(() => onChoose(domain.key, category, {
-        message: question || domain.prompt,
-        step: product ? "ambiance" : "product",
-        placeholder: "Décrivez votre idée avec vos mots…",
-        projectUpdates: {
-          domain: domain.label,
-          productCategory: category,
-          ...(product ? { product } : {}),
-        },
-        }));
+        // every universe: « Racontez-moi », then the sensory journey from screen 4,
+        // whatever the client wrote (no chat step in between)
+        const journey = window.AtelierSensoryJourney
+          ? { panel: products, context: { domain: domain.label, domainKey: domain.key, category, product } }
+          : null;
+        showTell(root, screen, domain, category, button, onChoose, {
+          message: question || domain.prompt,
+          step: product ? "ambiance" : "product",
+          placeholder: "Décrivez votre idée avec vos mots…",
+          projectUpdates: {
+            domain: domain.label,
+            productCategory: category,
+            ...(product ? { product } : {}),
+          },
+        }, journey);
       });
       item.append(button);
       grid.append(item);
@@ -356,6 +273,305 @@
     title.focus({ preventScroll: true });
   }
 
+  /* ---------------- screen 3 · « Racontez-moi » ----------------
+     A free field, a brief to drop, or « je ne sais pas ».
+     Typed words fly into the « Votre histoire » notebook, then the chat takes
+     over: onChoose(key, category, turn, tell) with
+     tell = { kind: "text", text } | { kind: "brief", file } | { kind: "guide" }, plus story.
+     With journey ({ panel, context }, every universe), the
+     sensory journey (js/sensory-journey.js) follows from screen 4 instead of the chat. */
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const pause = (ms) => new Promise((r) => setTimeout(r, reducedMotion() ? 0 : ms));
+
+  function showTell(root, screen, domain, category, previousButton, onChoose, turn, journey = null) {
+    const H = window.NotaHistoire;
+    const BI = window.AtelierBriefImport;
+    if (!H) { hide(() => onChoose(domain.key, category, turn)); return; }
+    const title = screen.querySelector(".domains-title");
+    const eyebrow = screen.querySelector(".welcome-eyebrow");
+    const heading = screen.querySelector(".domains-heading");
+    const products = journey ? journey.panel : screen.querySelector(".welcome-products"); // the choice behind
+    const progress = root.querySelector(".welcome-progress");
+    const previous = { title: Array.from(title.childNodes, (node) => node.cloneNode(true)), eyebrow: eyebrow.textContent };
+    const accept = [BI?.ACCEPT, "image/*"].filter(Boolean).join(",");
+
+    const sub = document.createElement("p");
+    sub.className = "tell-sub";
+    sub.textContent = "Et si vous avez déjà un brief ou une planche d’inspiration, vous pouvez me la confier.";
+    heading.append(sub);
+
+    const tell = document.createElement("section");
+    tell.className = "welcome-tell";
+    tell.setAttribute("aria-labelledby", title.id);
+    tell.innerHTML = `
+      <button type="button" class="products-back">← Changer de produit</button>
+      <div class="tell-layout">
+        <form class="tell-form" novalidate>
+          <label class="sr-only" for="tell-input">Votre idée</label>
+          <div class="tell-field">
+            <textarea id="tell-input" rows="5" placeholder="Écrivez ici…"></textarea>
+            <p class="tell-drop-hint" aria-hidden="true">Déposez votre fichier ici</p>
+          </div>
+          <div class="tell-actions">
+            <label class="tell-file">
+              <input type="file" accept="${accept}" class="sr-only" />
+              <span aria-hidden="true">📎</span> Déposer mon brief
+            </label>
+            <button type="button" class="tell-guide">Je ne sais pas trop par où commencer</button>
+            <button type="submit" class="tell-send" disabled>
+              Confier à Nota
+              <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <p class="tell-formats">${BI?.FORMATS_LINE || "PDF, Word ou texte"} — ou une image de votre planche d’inspiration.</p>
+          <p class="tell-error" role="alert" hidden></p>
+        </form>
+      </div>`;
+    const layout = tell.querySelector(".tell-layout");
+    const form = tell.querySelector(".tell-form");
+    const field = tell.querySelector("textarea");
+    const send = tell.querySelector(".tell-send");
+    const fileInput = tell.querySelector('input[type="file"]');
+    const guide = tell.querySelector(".tell-guide");
+    const fileError = tell.querySelector(".tell-error");
+    fileInput.setAttribute("aria-describedby", "tell-file-error");
+    fileError.id = "tell-file-error";
+    const showFileError = message => { fileError.textContent=message;fileError.hidden=false;fileInput.setAttribute("aria-invalid","true"); };
+    const book = H.notebook();
+    const story = { context: `${domain.label} · ${category}` };
+    book.setContext(story.context);
+    layout.append(book.el);
+    let busy = false;
+    // Échap here: the chat opens with the product chosen (and the notebook, if it has something)
+    const keepChoice = () => onChoose(domain.key, category, turn, { story: { ...story } });
+    escapeTo = keepChoice;
+
+    tell.querySelector(".products-back").addEventListener("click", () => {
+      if (busy) return;
+      tell.remove();
+      sub.remove();
+      products.hidden = false;
+      root.classList.remove("is-tell");
+      escapeTo = undefined;
+      progress.setAttribute("aria-valuenow", "30");
+      title.replaceChildren(...previous.title.map((node) => node.cloneNode(true)));
+      title.classList.remove("is-long", "is-said");
+      eyebrow.textContent = previous.eyebrow;
+      root.scrollTop = 0;
+      previousButton.focus({ preventScroll: true });
+    });
+
+    field.addEventListener("input", () => { send.disabled = !field.value.trim() || busy; });
+    field.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+    });
+
+    function say(text, long = text.length > 110) {
+      title.classList.toggle("is-long", long);
+      title.classList.remove("is-said");
+      void title.offsetWidth; // replay the pop
+      title.classList.add("is-said");
+      title.textContent = text;
+    }
+
+    function lock(on) {
+      busy = on;
+      escapeTo = on ? null : keepChoice;
+      tell.classList.toggle("is-busy", on);
+      [field, guide, fileInput].forEach((c) => { c.disabled = on; });
+      send.disabled = on || !field.value.trim();
+    }
+
+    // the chat takes over; the notebook goes along beside the conversation
+    function handOver(tellInput) {
+      if (journey) { startJourney(tellInput); return; }
+      hide(() => onChoose(domain.key, category, turn, { ...tellInput, story: { ...story } }));
+    }
+
+    // the sensory journey goes on from screen 4 with this story
+    function startJourney(tellInput={}) {
+      tell.hidden = true;
+      sub.hidden = true;
+      root.classList.remove("is-tell");
+      title.classList.remove("is-long", "is-said");
+      escapeTo = undefined; // Échap: the chat, as everywhere in the journey
+      window.AtelierSensoryJourney.start(root, screen, journey.context, () => {
+        // « ← Retour » on screen 4: back here, the story as the client left it
+        tell.hidden = false;
+        sub.hidden = false;
+        root.classList.add("is-tell");
+        progress.setAttribute("aria-valuenow", "45");
+        eyebrow.textContent = category;
+        field.value = story.text || "";
+        lock(false);
+        say("Vous pouvez compléter votre histoire, puis me la confier à nouveau.");
+        setTimeout(() => field.focus({ preventScroll: true }), 0);
+      }, (finalTurn) => hide(() => onChoose(domain.key, category, finalTurn)),
+      { page: 4, guided: tellInput.kind==='guide', firstName: window.AtelierSession?.get()?.firstName, story: story.text || "", fileName: story.file || "", image: story.image || null });
+    }
+
+    // the brief is read by the site server (js/sensory-journey.js, /sensory/brief);
+    // its text comes into the field, to be read again before it is given to Nota
+    async function readHere(file) {
+      lock(true);
+      const doc = book.file(file.name);
+      doc.classList.add("is-reading");
+      say("Je lis votre brief…");
+      try {
+        let data;
+        if (window.AtelierAPI) {
+          data = await window.AtelierAPI.sensoryBrief(file);
+        } else {
+          const response = await fetch("/sensory/brief", {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream", "X-Filename": encodeURIComponent(file.name) },
+            body: file,
+          });
+          data = await response.json().catch(() => ({}));
+          if (!response.ok) throw Error(data.detail || "Je n’arrive pas à lire ce fichier.");
+        }
+        if (!data.text) throw Error("Je n’arrive pas à lire ce fichier.");
+        story.file = file.name;
+        field.value = data.text;
+        say("J’ai lu votre brief. Relisez le texte, complétez-le si besoin, puis confiez-le-moi.");
+      } catch (error) {
+        doc.remove();
+        showFileError(error.message);
+      }
+      doc.classList.remove("is-reading");
+      lock(false);
+      field.focus();
+    }
+
+    /* typed text: the words fly into the notebook */
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = field.value.trim();
+      if (!text || busy) return;
+      lock(true);
+      story.text = text;
+      book.render({ ...story, text: null }); // told again (back from screen 4): the new words replace the old ones
+      const flight = flyWords(field, book.text(text));
+      field.value = "";
+      await flight;
+      say(window.AtelierSensoryModel.ideaAcknowledgement(window.AtelierSession?.get()?.firstName));
+      await new Promise(resolve=>setTimeout(resolve,3000));
+      handOver({ kind: "text", text });
+    });
+
+    /* « je ne sais pas » : Nota guides, step by step */
+    guide.addEventListener("click", async () => {
+      if (busy) return;
+      lock(true);
+      if(journey){handOver({kind:'guide'});return;}
+      say(journey ? "Pas de souci : quelques lieux, sons et images vont nous aider." : "Pas de souci, on va avancer pas à pas, ensemble.");
+      await pause(1100);
+      handOver({ kind: "guide" });
+    });
+
+    /* a brief (read by the import of the chat) or a mood board (kept in the notebook) */
+    async function receive(file) {
+      if (!file || busy) return;
+      fileError.hidden=true;fileError.textContent="";fileInput.removeAttribute("aria-invalid");
+      const sizeError = BI?.validateSize(file) || (file.size > 10 * 1024 * 1024 ? "Fichier trop volumineux : 10 Mo maximum." : null);
+      if(sizeError){showFileError(sizeError);return;}
+      if (file.type.startsWith("image/")) {
+        lock(true);
+        try {
+          story.image = await H.thumbnail(file);
+          book.image(story.image);
+          say("Jolie planche ! Je ne sais pas encore lire les images : dites-moi en quelques mots ce qu’elle vous évoque ?");
+        } catch {
+          say("Je n’arrive pas à ouvrir cette image. Pouvez-vous me décrire votre idée avec vos mots ?");
+        }
+        lock(false);
+        field.focus();
+        return;
+      }
+      const error = BI?.validateFile(file);
+      if (journey && BI && !error) { readHere(file); return; }
+      if (!BI || error) {
+        showFileError(error || "Impossible de lire ce fichier ici.");
+        return;
+      }
+      lock(true);
+      story.file = file.name;
+      const doc = book.file(file.name);
+      doc.classList.add("is-reading");
+      say("Je prends votre brief, je le lis dans la conversation.");
+      await pause(1300);
+      handOver({ kind: "brief", file });
+    }
+    fileInput.addEventListener("change", () => { receive(fileInput.files[0]); fileInput.value = ""; });
+    const fieldBox = tell.querySelector(".tell-field");
+    ["dragenter", "dragover"].forEach((type) => fieldBox.addEventListener(type, (e) => {
+      if (busy || !e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      fieldBox.classList.add("is-dragging");
+    }));
+    ["dragleave", "drop"].forEach((type) => fieldBox.addEventListener(type, (e) => {
+      fieldBox.classList.remove("is-dragging");
+      if (type === "drop" && e.dataTransfer?.files.length) { e.preventDefault(); receive(e.dataTransfer.files[0]); }
+    }));
+
+    products.hidden = true;
+    screen.append(tell);
+    root.classList.add("is-tell");
+    progress.setAttribute("aria-valuenow", "45");
+    eyebrow.textContent = category;
+    say(turn.message || "Décrivez-moi votre idée, comme elle vous vient.");
+    root.scrollTop = 0;
+    setTimeout(() => field.focus({ preventScroll: true }), reducedMotion() ? 0 : 450);
+  }
+
+  // each typed word leaves the field and lands on its place in the notebook line
+  async function flyWords(field, entry) {
+    const targets = [...entry.querySelectorAll(".story-word")];
+    if (reducedMotion() || !targets.length || !field.animate) return;
+    targets.forEach((t) => t.classList.add("is-waiting"));
+    // a copy of the field, word by word, to know where each word starts
+    const box = field.getBoundingClientRect();
+    const css = getComputedStyle(field);
+    const mirror = document.createElement("div");
+    mirror.className = "tell-mirror";
+    ["font", "letterSpacing", "lineHeight", "padding", "border", "boxSizing", "textAlign"].forEach((p) => { mirror.style[p] = css[p]; });
+    Object.assign(mirror.style, { left: `${box.left}px`, top: `${box.top - field.scrollTop}px`, width: `${box.width}px` });
+    const sources = targets.map((t) => {
+      const span = document.createElement("span");
+      span.textContent = t.textContent;
+      mirror.append(span, " ");
+      return span;
+    });
+    document.body.append(mirror);
+    const fontSize = parseFloat(css.fontSize);
+    const flights = targets.map((target, i) => {
+      const from = sources[i].getBoundingClientRect();
+      const to = target.getBoundingClientRect();
+      const flyer = document.createElement("span");
+      flyer.className = "tell-flyer";
+      flyer.textContent = target.textContent;
+      flyer.style.cssText = `left:${from.left}px;top:${from.top}px;font:${css.font};`;
+      document.body.append(flyer);
+      const dx = to.left - from.left;
+      const dy = to.top - from.top;
+      const scale = parseFloat(getComputedStyle(target).fontSize) / fontSize;
+      const lift = -40 - Math.random() * 50;
+      const tilt = (Math.random() * 16 - 8).toFixed(1);
+      const animation = flyer.animate([
+        { transform: "translate(0,0) rotate(0) scale(1)", opacity: 1, filter: "blur(0)" },
+        { transform: `translate(${dx * 0.45}px, ${dy * 0.45 + lift}px) rotate(${tilt}deg) scale(${(1 + scale) / 2 + 0.12})`, opacity: 1, filter: "blur(0.4px)", offset: 0.5 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(0) scale(${scale})`, opacity: 1, filter: "blur(0)" },
+      ], { duration: 950, delay: Math.min(i, 40) * 55, easing: "cubic-bezier(.45,.05,.25,1)", fill: "forwards" });
+      return animation.finished.then(() => {
+        target.classList.remove("is-waiting");
+        target.classList.add("is-landed");
+        flyer.remove();
+      });
+    });
+    mirror.remove();
+    await Promise.all(flights);
+  }
+
   function hide(then) {
     if (!el || el.classList.contains("is-leaving")) return;
     const leaving = el;
@@ -368,7 +584,8 @@
   }
 
   let onKey = null;
-  // onChoose(key, category, turn): the user chose a product or material · onSkip: Échap opens the chat
+  let escapeTo; // Échap: undefined → onSkip, a function → that, null → ignored (handing over)
+  // onChoose(key, category, turn, tell): the user chose a product or material · onSkip: Échap opens the chat
   function show(onChoose, onSkip) {
     el?.remove();
     el = build();
@@ -376,7 +593,11 @@
     document.body.classList.add("has-welcome"); // the chat field waits behind (css/welcome.css)
     const start = el.querySelector(".welcome-start");
     start.addEventListener("click", () => showDomains(onChoose));
-    onKey = (e) => { if (e.key === "Escape") hide(onSkip); };
+    escapeTo = undefined;
+    onKey = (e) => {
+      if (e.key !== "Escape" || escapeTo === null) return;
+      hide(escapeTo || onSkip);
+    };
     document.addEventListener("keydown", onKey);
     // focus once the button has appeared
     setTimeout(() => start.focus({ preventScroll: true }), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 2900);

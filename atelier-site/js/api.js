@@ -42,16 +42,42 @@ window.AtelierAPI = (() => {
     return { Authorization: `Bearer ${data.session.access_token}` };
   }
 
-  // The conversation engine is local and needs no account token (it stores nothing).
+  const conversationBase = config.christelleRagEnabled ? config.chatUrl : (config.apiUrl || config.chatUrl);
+
+  // The external Christelle test engine does not receive Supabase credentials.
   api.chat = async (projectState, userInput, signal) => request("/atelier/chat", {
     method: "POST",
     signal,
-    headers: { "Content-Type": "application/json" },
+    headers: { ...(!config.christelleRagEnabled ? await token() : {}), "Content-Type": "application/json" },
     body: JSON.stringify({
       projectState, userInput,
       context: { rejectedBlends: AtelierStore.rejectedBlends() },
     }),
-  }, config.chatTimeoutMs, config.chatUrl);
+  }, config.chatTimeoutMs, conversationBase);
+
+  api.sensoryBrief = async (file) => request("/sensory/brief", {
+    method: "POST",
+    headers: {
+      ...(config.publicDeployment ? await token() : {}),
+      "Content-Type": "application/octet-stream",
+      "X-Filename": encodeURIComponent(file.name),
+    },
+    body: file,
+  }, config.importTimeoutMs, "");
+
+  api.sensoryChat = async (payload, signal) => {
+    const origin = window.location?.origin || "https://atelier.invalid";
+    const base = config.sensoryChatUrl?.replace(/\/+$/, "");
+    if (!base || new URL(base, origin).origin !== origin) {
+      throw new Error("La passerelle sensorielle Atelier n’est pas configurée sur ce site.");
+    }
+    return request("/atelier/chat", {
+      method: "POST",
+      signal,
+      headers: { ...await token(), "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }, 180000, base);
+  };
 
   api.personalRag = async (body, signal) => request("/rag-test/chat", {
     method: "POST", signal, headers: {"Content-Type":"application/json"}, body:JSON.stringify(body),
@@ -114,7 +140,7 @@ window.AtelierAPI = (() => {
     paint();
     try {
       // the pill shows the state of the AI that runs the conversation
-      const health = await request(config.personalRagEnabled ? "/rag-test/health" : "/health", {}, config.healthTimeoutMs, config.personalRagEnabled ? "" : config.chatUrl);
+      const health = await request(config.personalRagEnabled ? "/rag-test/health" : "/health", {}, config.healthTimeoutMs, config.personalRagEnabled ? "" : conversationBase);
       if (config.personalRagEnabled) {
         api.status = health.status === "ok" ? "connected" : "unavailable";
         paint();
