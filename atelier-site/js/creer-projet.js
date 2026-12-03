@@ -1851,6 +1851,7 @@
   const menu = h("div", { class: "history-menu", role: "menu", hidden: true });
   document.body.append(menu);
   let menuFor = null; // { project, button }
+  let deletingConversation = false;
 
   function menuItem(label, icon, onSelect, danger = false) {
     const item = h("button", { type: "button", role: "menuitem", class: danger ? "history-menu-item is-danger" : "history-menu-item" },
@@ -1861,26 +1862,32 @@
   }
 
   function openMenu(p, button) {
+    if (deletingConversation) return;
     if (menuFor && menuFor.button === button) { closeMenu(); return; }
     closeMenu();
     menuFor = { project: p, button };
     button.setAttribute("aria-expanded", "true");
     button.closest(".history-item").classList.add("is-menu-open");
-    menu.replaceChildren(
-      menuItem("Renommer", ICON_RENAME, () => { closeMenu(); startRename(p); }),
-      menuItem("Supprimer", ICON_DELETE, () => confirmDelete(p), true));
+    menu.replaceChildren(menuItem("Renommer", ICON_RENAME, () => { closeMenu(); startRename(p); }));
+    if (AtelierData.canDeleteConversation(p)) {
+      menu.append(menuItem("Supprimer", ICON_DELETE, () => confirmDelete(p), true));
+    }
     menu.hidden = false;
-    // next to the ⋯ button, kept inside the window
+    positionMenu();
+    menu.querySelector("button").focus();
+  }
+
+  function positionMenu() {
+    const { button } = menuFor;
     const r = button.getBoundingClientRect();
     const w = menu.offsetWidth;
     const h2 = menu.offsetHeight;
     menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
-    menu.style.top = `${r.bottom + h2 + 8 > window.innerHeight ? r.top - h2 - 6 : r.bottom + 6}px`;
-    menu.querySelector("button").focus();
+    menu.style.top = `${Math.max(8, r.bottom + h2 + 8 > window.innerHeight ? r.top - h2 - 6 : r.bottom + 6)}px`;
   }
 
   function closeMenu({ focus = false } = {}) {
-    if (!menuFor) return;
+    if (!menuFor || deletingConversation) return;
     const { button } = menuFor;
     button.setAttribute("aria-expanded", "false");
     button.closest(".history-item")?.classList.remove("is-menu-open");
@@ -1888,7 +1895,7 @@
     menuFor = null;
     if (focus && button.isConnected) button.focus();
   }
-  document.addEventListener("click", (e) => { if (menuFor && !menu.contains(e.target)) closeMenu(); });
+  document.addEventListener("click", (e) => { if (menuFor && !e.composedPath().includes(menu)) closeMenu(); });
   menu.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.stopPropagation(); closeMenu({ focus: true }); }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1938,6 +1945,9 @@
   // permanent: asked once inside the menu
   function confirmDelete(p) {
     const name = p.name || "Nouveau projet";
+    const feedback = $("#conversation-delete-feedback");
+    feedback.hidden = true;
+    feedback.textContent = "";
     const cancel = h("button", { type: "button", class: "btn btn-outline btn-small" }, "Annuler");
     const confirm = h("button", { type: "button", class: "btn btn-small history-delete-confirm" }, "Supprimer");
     const error = h("p", { class: "history-menu-error", role: "alert", hidden: true });
@@ -1948,6 +1958,8 @@
       h("div", { class: "history-menu-actions" }, cancel, confirm)));
     cancel.addEventListener("click", () => closeMenu({ focus: true }));
     confirm.addEventListener("click", async () => {
+      if (deletingConversation) return;
+      deletingConversation = true;
       confirm.disabled = cancel.disabled = true;
       try {
         await AtelierData.deleteConversation(p.id);
@@ -1955,12 +1967,18 @@
         error.textContent = e.message;
         error.hidden = false;
         confirm.disabled = cancel.disabled = false;
+        positionMenu();
         return;
+      } finally {
+        deletingConversation = false;
       }
       closeMenu();
       if (p.id === (state?.projectId || resumeId)) newProject(); // the open conversation is gone
       else renderHistory();
+      feedback.hidden = false;
+      feedback.textContent = `La conversation « ${name} » a été supprimée.`;
     });
+    positionMenu();
     cancel.focus();
   }
 
