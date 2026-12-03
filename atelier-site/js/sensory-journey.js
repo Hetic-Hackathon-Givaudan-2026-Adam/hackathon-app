@@ -40,7 +40,7 @@ window.AtelierSensoryJourney = (() => {
       content.classList.toggle('is-steady',!fresh);
       content.replaceChildren();nav.replaceChildren();say('');
       if(oldEyebrow)oldEyebrow.textContent=`Écran ${page} · ${titles[page][0]}`;
-      heading.textContent=titles[page][1];
+      heading.textContent=page===4 && options.guided ? M.guidedIntroduction(options.firstName) : titles[page][1];
       const percent=Math.min(100,Math.round(45+(page-3)*55/8));back.hidden=page===12;root.classList.toggle('is-thanks',page===12);
       const progress=root.querySelector('.welcome-progress');progress?.setAttribute('aria-valuenow',String(percent));root.style.setProperty('--sensory-progress',`${percent}%`);
       notebookText.textContent=M.summary(state);

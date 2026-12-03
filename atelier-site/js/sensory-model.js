@@ -45,6 +45,19 @@ window.AtelierSensoryModel = (() => {
     business:{target:[],positioning:'',market:'',production:'',launch:''},exclusions:'',requirements:'',direction:'',directionEdited:false,sentence:'',
     provisional:false,revision:0,confirmed:null,references:[],selected:[],ratings:{},sampleSimulated:false}; }
   const find = (list,id) => list.find(item=>item.id===id);
+  function customerFirstName(value) {
+    if(typeof value!=='string')return '';
+    const name=value.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
+    return !name || name.toLocaleLowerCase('fr')==='client' ? '' : name;
+  }
+  function ideaAcknowledgement(value) {
+    const name=customerFirstName(value);
+    return `Merci${name?', '+name:''}, je garde votre idée en tête. Explorons maintenant l’univers que vous imaginez.`;
+  }
+  function guidedIntroduction(value) {
+    const name=customerFirstName(value);
+    return `Pas de souci${name?', '+name:''}, vous n’avez pas besoin d’avoir une idée précise. Commençons par une inspiration : si votre création évoquait une saison, laquelle choisiriez-vous ?`;
+  }
   function touch(state) { state.revision++;state.confirmed=null;state.references=[];state.recommendation=null;state.selected=[];state.ratings={};state.sampleSimulated=false; }
   function toggle(state,field,id,limit) {
     const list=field==='seasons'?seasons:field==='sounds'?sounds:field==='moments'?moments:field==='podium'?foods:null;
@@ -141,5 +154,5 @@ window.AtelierSensoryModel = (() => {
     });
   }
   function feedback(s) { const values=Object.values(s.ratings).filter(v=>Number.isInteger(v)&&v>=1&&v<=5);return {count:values.length,atLeastOneGood:values.some(v=>v>=4)}; }
-  return {seasons,sounds,foods,moments,axes,create,find,touch,toggle,move,suggestions,summary,sentence,query,confirm,approved,payload,feedback,references};
+  return {seasons,sounds,foods,moments,axes,create,find,customerFirstName,ideaAcknowledgement,guidedIntroduction,touch,toggle,move,suggestions,summary,sentence,query,confirm,approved,payload,feedback,references};
 })();

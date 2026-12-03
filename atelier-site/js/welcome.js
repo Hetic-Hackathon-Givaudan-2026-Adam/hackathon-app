@@ -324,6 +324,7 @@
             </button>
           </div>
           <p class="tell-formats">${BI?.FORMATS_LINE || "PDF, Word ou texte"} — ou une image de votre planche d’inspiration.</p>
+          <p class="tell-error" role="alert" hidden></p>
         </form>
       </div>`;
     const layout = tell.querySelector(".tell-layout");
@@ -332,6 +333,10 @@
     const send = tell.querySelector(".tell-send");
     const fileInput = tell.querySelector('input[type="file"]');
     const guide = tell.querySelector(".tell-guide");
+    const fileError = tell.querySelector(".tell-error");
+    fileInput.setAttribute("aria-describedby", "tell-file-error");
+    fileError.id = "tell-file-error";
+    const showFileError = message => { fileError.textContent=message;fileError.hidden=false;fileInput.setAttribute("aria-invalid","true"); };
     const book = H.notebook();
     const story = { context: `${domain.label} · ${category}` };
     book.setContext(story.context);
@@ -379,12 +384,12 @@
 
     // the chat takes over; the notebook goes along beside the conversation
     function handOver(tellInput) {
-      if (journey) { startJourney(); return; }
+      if (journey) { startJourney(tellInput); return; }
       hide(() => onChoose(domain.key, category, turn, { ...tellInput, story: { ...story } }));
     }
 
     // the sensory journey goes on from screen 4 with this story
-    function startJourney() {
+    function startJourney(tellInput={}) {
       tell.hidden = true;
       sub.hidden = true;
       root.classList.remove("is-tell");
@@ -402,7 +407,7 @@
         say("Vous pouvez compléter votre histoire, puis me la confier à nouveau.");
         setTimeout(() => field.focus({ preventScroll: true }), 0);
       }, (finalTurn) => hide(() => onChoose(domain.key, category, finalTurn)),
-      { page: 4, story: story.text || "", fileName: story.file || "", image: story.image || null });
+      { page: 4, guided: tellInput.kind==='guide', firstName: window.AtelierSession?.get()?.firstName, story: story.text || "", fileName: story.file || "", image: story.image || null });
     }
 
     // the brief is read by the site server (js/sensory-journey.js, /sensory/brief);
@@ -425,7 +430,7 @@
         say("J’ai lu votre brief. Relisez le texte, complétez-le si besoin, puis confiez-le-moi.");
       } catch (error) {
         doc.remove();
-        say(`${error.message} Vous pouvez aussi copier l’essentiel ici, avec vos mots.`);
+        showFileError(error.message);
       }
       doc.classList.remove("is-reading");
       lock(false);
@@ -443,8 +448,8 @@
       const flight = flyWords(field, book.text(text));
       field.value = "";
       await flight;
-      say(journey ? "Merci, je garde vos mots. Passons à la suite." : "Merci, je garde vos mots. On continue ensemble.");
-      await pause(1100);
+      say(window.AtelierSensoryModel.ideaAcknowledgement(window.AtelierSession?.get()?.firstName));
+      await new Promise(resolve=>setTimeout(resolve,3000));
       handOver({ kind: "text", text });
     });
 
@@ -452,6 +457,7 @@
     guide.addEventListener("click", async () => {
       if (busy) return;
       lock(true);
+      if(journey){handOver({kind:'guide'});return;}
       say(journey ? "Pas de souci : quelques lieux, sons et images vont nous aider." : "Pas de souci, on va avancer pas à pas, ensemble.");
       await pause(1100);
       handOver({ kind: "guide" });
@@ -460,6 +466,9 @@
     /* a brief (read by the import of the chat) or a mood board (kept in the notebook) */
     async function receive(file) {
       if (!file || busy) return;
+      fileError.hidden=true;fileError.textContent="";fileInput.removeAttribute("aria-invalid");
+      const sizeError = BI?.validateSize(file) || (file.size > 10 * 1024 * 1024 ? "Fichier trop volumineux : 10 Mo maximum." : null);
+      if(sizeError){showFileError(sizeError);return;}
       if (file.type.startsWith("image/")) {
         lock(true);
         try {
@@ -476,8 +485,7 @@
       const error = BI?.validateFile(file);
       if (journey && BI && !error) { readHere(file); return; }
       if (!BI || error) {
-        say(error || "Je ne peux pas lire ce fichier ici. Pouvez-vous me copier l’essentiel, avec vos mots ?");
-        field.focus();
+        showFileError(error || "Impossible de lire ce fichier ici.");
         return;
       }
       lock(true);

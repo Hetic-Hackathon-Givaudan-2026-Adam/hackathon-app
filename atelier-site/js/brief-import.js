@@ -19,13 +19,18 @@ window.AtelierBriefImport = (() => {
   const example = () => ({ name: API_EXAMPLE.name, size: 1400 });
 
   // French error message, or null when the file can be analysed
+  function validateSize(file) {
+    if (!Number.isFinite(file?.size) || file.size <= 0) return "Ce fichier est vide.";
+    if (file.size > MAX_BYTES) return "Fichier trop volumineux : 10 Mo maximum.";
+    return null;
+  }
   function validateFile(file) {
+    const sizeError = validateSize(file);
+    if (sizeError) return sizeError;
     const ext = String(file.name || "").split(".").pop().toLowerCase();
     if (!EXTENSIONS.includes(ext) || !String(file.name).includes(".")) {
       return "Ce format n'est pas pris en charge. Déposez un PDF, un fichier Word (.docx) ou un texte.";
     }
-    if (file.size === 0) return "Ce fichier est vide.";
-    if (file.size > MAX_BYTES) return "Ce fichier dépasse 10 Mo.";
     return null;
   }
 
@@ -164,6 +169,6 @@ window.AtelierBriefImport = (() => {
     return `${first}.${second ? ` ${second}` : ""}`;
   }
 
-  return { analyzeBrief, buildBriefSummary, validateFile, formatSize, MAX_BYTES, ACCEPT, FORMATS_LINE, example,
+  return { analyzeBrief, buildBriefSummary, validateFile, validateSize, formatSize, MAX_BYTES, ACCEPT, FORMATS_LINE, example,
     get EXAMPLE() { return example(); } };
 })();

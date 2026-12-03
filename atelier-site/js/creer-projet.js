@@ -1810,6 +1810,18 @@
   const searchBtn = $("#history-search-btn");
   const searchBox = $("#history-search-box");
   const searchInput = $("#history-search");
+  let selectingHistory = false, deletingHistory = false;
+  const selectedHistory = new Set();
+  const selectionToggle = h("button", {type:"button",class:"history-select-toggle","aria-pressed":"false"}, "Sélectionner");
+  const selectAll = h("button", {type:"button",class:"history-select-action"}, "Tout sélectionner");
+  const removeSelected = h("button", {type:"button",class:"history-select-action is-danger",disabled:true}, "Supprimer (0)");
+  const selectionStatus = h("p", {class:"history-selection-status",role:"status"});
+  const selectionBar = h("div", {class:"history-selection-bar",hidden:true}, selectAll, removeSelected);
+  const selectionArea = h("div", {class:"history-selection"},selectionToggle,selectionBar,selectionStatus);
+  historyEl.querySelector(".history-scroll").before(selectionArea);
+  selectionToggle.addEventListener("click",()=>{if(deletingHistory)return;closeMenu();selectingHistory=!selectingHistory;selectedHistory.clear();selectionStatus.textContent="";renderHistory();});
+  selectAll.addEventListener("click",()=>{const visible=Store.conversations().filter(p=>AtelierData.canDeleteConversation(p)&&fold(p.name).includes(fold(searchInput.value.trim())));const every=visible.every(p=>selectedHistory.has(p.id));visible.forEach(p=>every?selectedHistory.delete(p.id):selectedHistory.add(p.id));renderHistory();});
+  removeSelected.addEventListener("click",()=>confirmDeleteMany());
 
   // search: accents and case ignored (« creme » finds « Crème Signature »)
   const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -1819,6 +1831,16 @@
     const query = fold(searchInput.value.trim());
     const all = Store.conversations();
     const list = query ? all.filter((p) => fold(p.name).includes(query)) : all;
+    for(const id of selectedHistory)if(!all.some(p=>p.id===id))selectedHistory.delete(id);
+    selectionToggle.hidden=all.length===0;
+    selectionToggle.textContent=selectingHistory?"Annuler la sélection":"Sélectionner";
+    selectionToggle.setAttribute("aria-pressed",String(selectingHistory));
+    selectionBar.hidden=!selectingHistory;
+    removeSelected.textContent=`Supprimer (${selectedHistory.size})`;
+    removeSelected.disabled=deletingHistory || !selectedHistory.size;
+    selectAll.disabled=deletingHistory || !list.length;
+    selectAll.textContent=list.length && list.every(p=>selectedHistory.has(p.id))?"Tout désélectionner":"Tout sélectionner";
+    historyList.classList.toggle("is-selecting",selectingHistory);
     historyList.textContent = "";
     historyEmpty.hidden = list.length > 0;
     historyEmpty.textContent = query ? "Aucune conversation trouvée." : "Vos conversations apparaîtront ici.";
@@ -1829,6 +1851,7 @@
       if (p.id === current) link.setAttribute("aria-current", "page");
       link.addEventListener("click", (e) => {
         e.preventDefault();
+        if(selectingHistory){if(deletingHistory || !AtelierData.canDeleteConversation(p))return;selectedHistory.has(p.id)?selectedHistory.delete(p.id):selectedHistory.add(p.id);renderHistory();return;}
         closeHistory();
         if (p.id === (state?.projectId || resumeId)) return;
         lastVia = "chip";
@@ -1840,7 +1863,15 @@
         "aria-label": `Options de la conversation ${p.name || "Nouveau projet"}`, title: "Options" });
       more.innerHTML = ICON_MORE;
       more.addEventListener("click", (e) => { e.stopPropagation(); openMenu(p, more); });
-      historyList.append(h("li", { class: "history-item", "data-id": p.id }, link, more));
+      const item=h("li", { class: "history-item", "data-id": p.id }, link, more);
+      if(selectingHistory){
+        more.hidden=true;
+        const check=h("input",{type:"checkbox",class:"history-select-checkbox","aria-label":`Sélectionner ${p.name || "Nouveau projet"}`});
+        check.checked=selectedHistory.has(p.id);check.disabled=deletingHistory || !AtelierData.canDeleteConversation(p);
+        check.addEventListener("change",()=>{check.checked?selectedHistory.add(p.id):selectedHistory.delete(p.id);renderHistory();historyList.querySelector(`[data-id="${CSS.escape(p.id)}"] input`)?.focus();});
+        item.prepend(check);
+      }
+      historyList.append(item);
     });
   }
 
@@ -1943,6 +1974,30 @@
   }
 
   // permanent: asked once inside the menu
+  function confirmDeleteMany() {
+    const items=Store.conversations().filter(p=>selectedHistory.has(p.id)&&AtelierData.canDeleteConversation(p));
+    if(!items.length || deletingHistory)return;
+    const dialog=h("dialog",{class:"history-bulk-dialog","aria-labelledby":"history-bulk-title"});
+    const cancel=h("button",{type:"button",class:"btn btn-outline btn-small"},"Annuler");
+    const confirm=h("button",{type:"button",class:"btn btn-small history-delete-confirm"},`Supprimer ${items.length} conversation${items.length>1?'s':''}`);
+    dialog.append(h("h2",{id:"history-bulk-title"},`Supprimer ${items.length} conversation${items.length>1?'s':''} ?`),h("p",{},"Ces conversations seront définitivement effacées."),h("ul",{},...items.map(p=>h("li",{},p.name||"Nouveau projet"))),h("div",{class:"history-menu-actions"},cancel,confirm));
+    document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove());
+    cancel.addEventListener("click",()=>dialog.close());
+    dialog.addEventListener("cancel",e=>{if(deletingHistory)e.preventDefault();});
+    confirm.addEventListener("click",async()=>{
+      deletingHistory=true;confirm.disabled=cancel.disabled=true;selectionToggle.disabled=true;
+      const current=state?.projectId || resumeId;
+      const result=await AtelierData.deleteConversations(items.map(p=>p.id));
+      result.deleted.forEach(id=>selectedHistory.delete(id));
+      deletingHistory=false;selectionToggle.disabled=false;dialog.close();
+      if(!result.failed.length)selectingHistory=false;
+      if(result.deleted.includes(current))newProject();
+      renderHistory();
+      selectionStatus.textContent=`${result.deleted.length} conversation(s) supprimée(s).`+(result.failed.length?` ${result.failed.length} échec(s) : ${result.failed[0].message} Les conversations concernées restent sélectionnées.`:'');
+    });
+    dialog.showModal();cancel.focus();
+  }
+
   function confirmDelete(p) {
     const name = p.name || "Nouveau projet";
     const feedback = $("#conversation-delete-feedback");
