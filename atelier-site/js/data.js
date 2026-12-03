@@ -5,6 +5,9 @@ window.AtelierData = (() => {
   let messages = [];
   let preferences = {};
   let writes = Promise.resolve();
+  const deleting = new Set();
+  // An older request may finish after the deletion has been confirmed.
+  const removed = new Set();
 
   function value(result) {
     if (result.error) throw result.error;
@@ -25,6 +28,8 @@ window.AtelierData = (() => {
         ...item.composition_data, id: item.composition_id, name: item.composition_name,
       })),
       status: state.status || fallbackStatus[row.status] || "draft",
+      conversationOwner: row.client_id,
+      conversationDeletable: row.status === "draft" && ["draft", "proposed"].includes(state.status ?? "draft"),
       revision: row.revision, commercialId: row.commercial_id, clientName: row.client_label,
     };
   }
@@ -42,8 +47,8 @@ window.AtelierData = (() => {
     const nextProjects = value(p).map(project);
     const nextMessages = value(m);
     const nextPreferences = value(pref)?.data || {};
-    projects = nextProjects;
-    messages = nextMessages;
+    projects = nextProjects.filter((p) => !removed.has(p.id));
+    messages = nextMessages.filter((m) => !removed.has(m.project_id));
     preferences = nextPreferences;
     AtelierSession.renderMessagesBadge();
     return true;
@@ -63,13 +68,73 @@ window.AtelierData = (() => {
 
   async function saveProject(snapshot) {
     const id = snapshot.id || crypto.randomUUID();
+    if (removed.has(id)) throw new Error("Cette conversation a été supprimée.");
     const previous = projects.find((p) => p.id === id);
     const data = { ...snapshot };
-    for (const key of ["id", "created", "date", "revision", "commercialId", "clientName"]) delete data[key];
+    for (const key of ["id", "created", "date", "revision", "commercialId", "clientName",
+      "conversationOwner", "conversationDeletable"]) delete data[key];
     const row = await AtelierAPI.saveProject(id, previous?.revision ?? -1, data);
     const saved = project(row);
-    projects = [saved, ...projects.filter((p) => p.id !== id)];
+    if (!removed.has(id)) projects = [saved, ...projects.filter((p) => p.id !== id)];
     return saved;
+  }
+
+  // « Créer un projet » history (⋯ menu). Renaming saves the same project with a new name.
+  async function renameProject(id, name) {
+    const current = projects.find((p) => p.id === id);
+    if (!current) throw new Error("Conversation introuvable.");
+    return saveProject({ ...current, name });
+  }
+
+  function canDeleteConversation(project) {
+    const session = AtelierSession.get();
+    return session?.role === "client" && !!project && project.conversationOwner === session.id
+      && project.conversationDeletable && !project.deletedAt;
+  }
+
+  function deletionError(error) {
+    const { status } = error;
+    if (status === 401 || ["PGRST301", "PGRST303", "session_not_found", "refresh_token_not_found",
+      "refresh_token_already_used", "bad_jwt"].includes(error.code) || error.name === "AuthSessionMissingError") {
+      return "Votre session a expiré. Reconnectez-vous pour réessayer.";
+    }
+    if (error.code === "42501" || status === 403) return "Permission refusée. La suppression est réservée au compte client propriétaire.";
+    if (error.code === "P0002") return "La conversation est introuvable ou déjà engagée. Actualisez la page pour vérifier son état.";
+    if (error.code === "PGRST202" || error.code === "42883") return "La fonction de suppression est indisponible sur le serveur.";
+    if (status === 0 || error.name === "TypeError" || error.name === "AuthRetryableFetchError") {
+      return "La connexion au serveur a échoué. Vérifiez votre connexion, puis actualisez la page pour vérifier l’état de la conversation.";
+    }
+    return error.message || "Impossible de supprimer cette conversation.";
+  }
+
+  async function deleteConversation(id) {
+    if (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+      throw new Error("Identifiant de conversation invalide. Actualisez la page.");
+    }
+    if (deleting.has(id)) throw new Error("La suppression est déjà en cours.");
+    deleting.add(id);
+    try {
+      const { data, error } = await supabaseClient.auth.getSession();
+      if (error) throw error;
+      const session = AtelierSession.get();
+      if (!data?.session || data.session.user.id !== session?.id) {
+        throw new Error("Votre session a expiré. Reconnectez-vous pour réessayer.");
+      }
+      const current = projects.find((p) => p.id === id);
+      if (!canDeleteConversation(current)) {
+        throw new Error("Cette conversation est introuvable, déjà engagée ou inaccessible à votre compte.");
+      }
+      const result = await supabaseClient.rpc("atelier_delete_conversation", { project: id });
+      if (result.error) throw Object.assign(new Error(result.error.message), result.error, { status: result.status });
+      removed.add(id);
+      projects = projects.filter((p) => p.id !== id);
+      messages = messages.filter((m) => m.project_id !== id);
+      AtelierSession.renderMessagesBadge();
+    } catch (error) {
+      throw new Error(deletionError(error), { cause: error });
+    } finally {
+      deleting.delete(id);
+    }
   }
 
   async function send(projectId, content) {
@@ -109,7 +174,7 @@ window.AtelierData = (() => {
 
   return {
     get ready() { return loading ||= load().catch((error) => { report(error); return false; }); },
-    load, report, saveProject, send, markRead, value, savePreference,
+    load, report, saveProject, renameProject, canDeleteConversation, deleteConversation, send, markRead, value, savePreference,
     preference: (key, fallback = []) => structuredClone(preferences[key] ?? fallback),
     projects: () => projects.filter((p) => !p.deletedAt),
     deletedProjects: () => projects.filter((p) => p.deletedAt),

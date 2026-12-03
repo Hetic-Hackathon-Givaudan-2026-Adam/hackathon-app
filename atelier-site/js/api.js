@@ -2,17 +2,19 @@ window.AtelierAPI = (() => {
   const config = window.AtelierConfig;
   const api = { status: "unknown" };
 
-  async function request(path, options, timeout) {
+  async function request(path, options, timeout, base = config.apiUrl) {
     let response;
+    const deadline = AbortSignal.timeout(timeout);
+    const signal = options?.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
     try {
-      response = await fetch(config.apiUrl + path, {
+      response = await fetch(base + path, {
         ...options,
         // ngrok (free plan) shows a warning page to browsers unless this header is sent
         headers: { "ngrok-skip-browser-warning": "true", ...(options?.headers || {}) },
-        signal: AbortSignal.timeout(timeout),
+        signal,
       });
     } catch (error) {
-      if (!(error instanceof TypeError) && error.name !== "TimeoutError") throw error;
+      if (options?.signal?.aborted || (!(error instanceof TypeError) && error.name !== "TimeoutError")) throw error;
       throw Object.assign(new Error("L’API Atelier ne répond pas.", { cause: error }), { unavailable: true });
     }
     if (!response.ok) {
@@ -40,14 +42,20 @@ window.AtelierAPI = (() => {
     return { Authorization: `Bearer ${data.session.access_token}` };
   }
 
-  api.chat = async (projectState, userInput) => request("/atelier/chat", {
+  // The conversation engine is local and needs no account token (it stores nothing).
+  api.chat = async (projectState, userInput, signal) => request("/atelier/chat", {
     method: "POST",
-    headers: { ...await token(), "Content-Type": "application/json" },
+    signal,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       projectState, userInput,
       context: { rejectedBlends: AtelierStore.rejectedBlends() },
     }),
-  }, config.chatTimeoutMs);
+  }, config.chatTimeoutMs, config.chatUrl);
+
+  api.personalRag = async (body, signal) => request("/rag-test/chat", {
+    method: "POST", signal, headers: {"Content-Type":"application/json"}, body:JSON.stringify(body),
+  }, 155000, "");
 
   api.question = async (projectState, question) => request("/atelier/question", {
     method: "POST",
@@ -90,6 +98,7 @@ window.AtelierAPI = (() => {
   }, 20000);
 
   api.importBrief = async (file) => {
+    if (config.personalRagEnabled) throw new Error("Pour cet essai RAG, collez le texte de votre brief dans la conversation. L’import de fichiers n’est pas encore relié à ce parcours.");
     const body = new FormData();
     body.append("file", file, file.name);
     return request("/atelier/brief/import", { method: "POST", headers: await token(), body }, config.importTimeoutMs);
@@ -104,7 +113,13 @@ window.AtelierAPI = (() => {
     api.status = "unknown";
     paint();
     try {
-      const health = await request("/health", {}, config.healthTimeoutMs);
+      // the pill shows the state of the AI that runs the conversation
+      const health = await request(config.personalRagEnabled ? "/rag-test/health" : "/health", {}, config.healthTimeoutMs, config.personalRagEnabled ? "" : config.chatUrl);
+      if (config.personalRagEnabled) {
+        api.status = health.status === "ok" ? "connected" : "unavailable";
+        paint();
+        return api.status === "connected";
+      }
       api.status = !health.ollama.chat_model_installed ? "unavailable"
         : health.catalog_available && health.ollama.embed_model_installed && health.search !== "lexical"
           ? "connected" : "incomplete";
@@ -128,7 +143,7 @@ window.AtelierAPI = (() => {
         label.setAttribute("aria-live", "polite");
         pill.replaceChildren(dot, label);
       }
-      label.textContent = labels[api.status];
+      label.textContent = config.personalRagEnabled && api.status === "connected" ? "Serveur RAG disponible" : labels[api.status];
       pill.title = "Cliquer pour vérifier à nouveau.";
     });
   }

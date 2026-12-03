@@ -1,0 +1,31 @@
+{
+  "tool": "image_gen built-in",
+  "created": "2026-12-02",
+  "images": [
+    {
+      "label": "Huiles essentielles",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\ingredients\\huiles-essentielles.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic editorial still life for a French perfumery ingredient selection card. Cohesive visual series: warm ivory and pale blush backdrop, matte pale pink travertine pedestal, soft natural side light and elegant realistic shadows. Clear recognizable central subject, simple composition, all objects fully visible with generous breathing room for small thumbnails. Realistic material textures. No text, no writing, no logos, no labels, no watermark, no people, no faces, no medical claims, no molecular diagrams. One small dark amber essential oil bottle with ivory dropper cap, a short fresh lavender sprig and one small green leaf, plus a clear golden oil droplet on an ivory dish. Botanical essential oil inspiration, warm minimalist scene."
+    },
+    {
+      "label": "Extraits naturels",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\ingredients\\extraits-naturels.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic editorial still life for a French perfumery ingredient selection card. Cohesive visual series: warm ivory and pale blush backdrop, matte pale pink travertine pedestal, soft natural side light and elegant realistic shadows. Clear recognizable central subject, simple composition, all objects fully visible with generous breathing room for small thumbnails. Realistic material textures. No text, no writing, no logos, no labels, no watermark, no people, no faces, no medical claims, no molecular diagrams. A small clear laboratory extraction bottle with a glass stopper containing golden amber botanical extract, delicate pale rose petals and a small strip of orange peel beside it. One tiny glass dish containing the extract. Elegant natural perfumery extraction inspiration."
+    },
+    {
+      "label": "Molécules odorantes",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\ingredients\\molecules-odorantes.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic editorial still life for a French perfumery ingredient selection card. Cohesive visual series: warm ivory and pale blush backdrop, matte pale pink travertine pedestal, soft natural side light and elegant realistic shadows. Clear recognizable central subject, simple composition, all objects fully visible with generous breathing room for small thumbnails. Realistic material textures. No text, no writing, no logos, no labels, no watermark, no people, no faces, no medical claims, no molecular diagrams. Three small pristine clear glass perfumer sample vials of different heights with simple ivory caps and colorless liquids, one tiny clear glass dish with a few translucent crystals. Refined laboratory still life, precise glass reflections, visually simple clean synthetic perfumery ingredient inspiration. No decorative botanicals."
+    },
+    {
+      "label": "Matières premières aromatiques",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\ingredients\\matieres-premieres-aromatiques.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic editorial still life for a French perfumery ingredient selection card. Cohesive visual series: warm ivory and pale blush backdrop, matte pale pink travertine pedestal, soft natural side light and elegant realistic shadows. Clear recognizable central subject, simple composition, all objects fully visible with generous breathing room for small thumbnails. Realistic material textures. No text, no writing, no logos, no labels, no watermark, no people, no faces, no medical claims, no molecular diagrams. Three low ivory ceramic ingredient dishes containing distinct perfumery raw materials: cedar wood shavings, two dark vanilla pods, and dried orange peel. A few pale rose petals beside the dishes. Rich tactile material details, restrained organized composition, no bottles needed."
+    },
+    {
+      "label": "Ingrédients de spécialité",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\ingredients\\ingredients-specialite.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic editorial still life for a French perfumery ingredient selection card. Cohesive visual series: warm ivory and pale blush backdrop, matte pale pink travertine pedestal, soft natural side light and elegant realistic shadows. Clear recognizable central subject, simple composition, all objects fully visible with generous breathing room for small thumbnails. Realistic material textures. No text, no writing, no logos, no labels, no watermark, no people, no faces, no medical claims, no molecular diagrams. An elegant precision perfumery laboratory still life: a small clear acrylic stand holding two slim glass ingredient vials with champagne metal caps and very pale amber liquid, a single glass pipette laid neatly in front beside one translucent droplet. Specialty perfumery ingredient inspiration, minimalist technical sophistication, no botanical props."
+    }
+  ]
+}

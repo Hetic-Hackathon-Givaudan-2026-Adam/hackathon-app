@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aperçu de Nota — Givaudan Atelier</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/welcome.css" />
+  <link rel="stylesheet" href="css/sensory-journey.css" />
+  <style>body{--header-h:0px;--history-w:0px;margin:0}</style>
+</head>
+<body class="history-collapsed">
+  <script src="js/runtime-config.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/sensory-model.js"></script>
+  <script src="js/sensory-journey.js"></script>
+  <script src="js/welcome.js"></script>
+  <script>
+    function previewJourney() {
+      document.querySelector('.preview-result')?.remove();
+      NotaWelcome.show((key, category, turn) => {
+        const result = document.createElement('main');
+        result.className = 'preview-result';
+        result.style.cssText = 'max-width:680px;margin:80px auto;padding:24px';
+        result.dataset.category = category;
+        result.dataset.stage = turn.projectUpdates.projectStageKey || '';
+        result.dataset.product = turn.projectUpdates.product || '';
+        const title = document.createElement('h1');
+        title.textContent = category;
+        const stage = document.createElement('p');
+        stage.textContent = turn.projectUpdates.projectStage || '';
+        const message = document.createElement('p');
+        message.textContent = turn.message;
+        const restart = document.createElement('button');
+        restart.className = 'welcome-start';
+        restart.textContent = 'Revoir le parcours';
+        restart.addEventListener('click', previewJourney);
+        result.append(title, stage, message, restart);
+        document.body.append(result);
+      }, () => {});
+    }
+    previewJourney();
+  </script>
+</body>
+</html>

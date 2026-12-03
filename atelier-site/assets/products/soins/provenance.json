@@ -1,0 +1,36 @@
+{
+  "tool": "image_gen built-in",
+  "created": "2026-12-02",
+  "images": [
+    {
+      "label": "Crèmes hydratantes",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\soins\\creme-hydratante.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic cosmetic product photograph for a French Givaudan Atelier website selection card. Cohesive series art direction: warm ivory and pale blush background, matte pale pink travertine pedestal, gentle natural side light and soft realistic shadows, restrained elegant editorial styling, realistic materials. Center the product group with generous breathing room, full products visible. No text, no writing, no logos, no watermark, no claims, no people, no faces. This is a polished product inspiration photo, not packaging design. Subject: an open ivory moisturizing face cream jar with a small glossy swirl of white cream, and its simple lid placed beside it. One delicate cream smear on the pedestal. Focus on the soft rich cream texture. Low rounded luxurious jar, no flowers."
+    },
+    {
+      "label": "Sérums anti-âge",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\soins\\serum-anti-age.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic cosmetic product photograph for a French Givaudan Atelier website selection card. Cohesive series art direction: warm ivory and pale blush background, matte pale pink travertine pedestal, gentle natural side light and soft realistic shadows, restrained elegant editorial styling, realistic materials. Center the product group with generous breathing room, full products visible. No text, no writing, no logos, no watermark, no claims, no people, no faces. This is a polished product inspiration photo, not packaging design. Subject: an elegant translucent warm amber facial serum dropper bottle with a champagne-colored collar and an ivory rubber bulb. A single clear pipette resting neatly beside the bottle with a golden serum droplet. Minimal composition, beautiful glass reflections, subtle amber liquid. No medical suggestions or visual before/after."
+    },
+    {
+      "label": "Soins anti-taches",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\soins\\soin-anti-taches.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic cosmetic product photograph for a French Givaudan Atelier website selection card. Cohesive series art direction: warm ivory and pale blush background, matte pale pink travertine pedestal, gentle natural side light and soft realistic shadows, restrained elegant editorial styling, realistic materials. Center the product group with generous breathing room, full products visible. No text, no writing, no logos, no watermark, no claims, no people, no faces. This is a polished product inspiration photo, not packaging design. Subject: an opaque ivory facial treatment pump bottle and a small translucent pale peach serum bottle on the same pedestal, tiny luminous peach gel drop in foreground, a single simple ivory lid. Distinct from a dropper serum picture: emphasize a clean upright pump dispenser and peach translucent gel texture. No skin, no spots, no before/after."
+    },
+    {
+      "label": "Soins pour peaux sensibles",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\soins\\peaux-sensibles.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic cosmetic product photograph for a French Givaudan Atelier website selection card. Cohesive series art direction: warm ivory and pale blush background, matte pale pink travertine pedestal, gentle natural side light and soft realistic shadows, restrained elegant editorial styling, realistic materials. Center the product group with generous breathing room, full products visible. No text, no writing, no logos, no watermark, no claims, no people, no faces. This is a polished product inspiration photo, not packaging design. Subject: a simple soothing skincare set: a soft sage-green and ivory unbranded cream tube standing upright beside a low ivory cream jar. A folded soft ivory cotton cloth and one very small pale green leaf. Calm gentle appearance, minimal props, no medical symbols or certifications."
+    },
+    {
+      "label": "Masques pour le visage",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\soins\\masque-visage.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic cosmetic product photograph for a French Givaudan Atelier website selection card. Cohesive series art direction: warm ivory and pale blush background, matte pale pink travertine pedestal, gentle natural side light and soft realistic shadows, restrained elegant editorial styling, realistic materials. Center the product group with generous breathing room, full products visible. No text, no writing, no logos, no watermark, no claims, no people, no faces. This is a polished product inspiration photo, not packaging design. Subject: a small open pale blush cosmetic jar containing silky rose clay face mask, with a minimalist ivory cosmetic spatula resting beside it and one neat rose clay swatch on the pedestal. Visible velvety texture, hygienic luxurious still life. No actual human face, no sheet mask."
+    },
+    {
+      "label": "Soins capillaires",
+      "file": "C:\\xampp\\htdocs\\hackathon-app\\atelier-site\\assets\\products\\soins\\soin-capillaire.png",
+      "prompt": "Create ONE square 1:1 premium photorealistic cosmetic product photograph for a French Givaudan Atelier website selection card. Cohesive series art direction: warm ivory and pale blush background, matte pale pink travertine pedestal, gentle natural side light and soft realistic shadows, restrained elegant editorial styling, realistic materials. Center the product group with generous breathing room, full products visible. No text, no writing, no logos, no watermark, no claims, no people, no faces. This is a polished product inspiration photo, not packaging design. Subject: a coherent haircare still life with a tall blush conditioner bottle, a short open ivory hair mask jar with white cream, and a simple light natural wood wide-tooth comb laid in front. Bottles minimal and unbranded. No hair, no person, no scattered botanical clutter."
+    }
+  ]
+}
