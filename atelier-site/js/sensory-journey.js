@@ -4,6 +4,7 @@ window.AtelierSensoryJourney = (() => {
   const sessions=new WeakMap();
   const titles={3:['Racontez-moi','Décrivez-moi votre idée, même si elle est encore floue.'],4:['La saison','Si votre création était une saison, laquelle serait-elle ?'],5:['L’écoute','Écoutons quelques inspirations. Quels sons se rapprochent de l’univers que vous imaginez ?'],6:['Son caractère','Quel caractère imaginez-vous pour votre création ?'],7:['Le podium','Quelles expériences gourmandes vous inspirent le plus ?'],8:['Votre moment cocooning','Dans quels moments imaginez-vous votre création ?'],9:['Vos contraintes et votre projet','Précisons vos exigences et les informations utiles à votre projet.'],10:['Votre récapitulatif','Votre projet en une phrase : est-ce bien votre idée ?'],11:['La révélation','Voici les références d’inspiration à explorer.'],12:['Votre échantillon','Préparons votre demande d’échantillon.']};
   function node(tag,text,cls) { const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el; }
+  function catalogue(tag,text) { const el=node(tag,text);el.setAttribute('translate','no');return el; }
   function button(text,fn,cls='sensory-button') { const el=node('button',text,cls);el.type='button';el.addEventListener('click',fn);return el; }
   // options.page: first screen shown (4 when « Racontez-moi » comes from js/welcome.js),
   // with the story, file name and inspiration image told there
@@ -26,7 +27,7 @@ window.AtelierSensoryJourney = (() => {
     // « ← Retour » sits at the top of every screen, where « ← Changer de produit » was
     const back=button('← Retour',()=>{if(page===first){panel.remove();root.classList.remove('is-sensory');heading.innerHTML=savedTitle;if(oldEyebrow)oldEyebrow.textContent=savedEyebrow;root.querySelector('.welcome-progress')?.setAttribute('aria-valuenow','45');onBack();}else go(page-1);},'products-back sensory-back');
     panel.append(back,content,live,nav); // the « Mon carnet » summary is no longer shown
-    const changed=()=>{M.touch(state);notebookText.textContent=M.summary(state);};
+    const changed=()=>{M.touch(state);notebookText.textContent=window.AtelierI18n?.brief(M.summary(state))||M.summary(state);};
     const say=text=>{live.textContent=text;};
     function go(next) { stopSound();controller?.abort();controller=null;page=next;render(true); }
     function input(label,value,onInput,{multiline=false,placeholder='',type='text'}={}) { const wrap=node('label',label,'sensory-field');const field=document.createElement(multiline?'textarea':'input');field.value=value;field.placeholder=placeholder;if(!multiline)field.type=type;if(multiline)field.rows=4;field.maxLength=12000;field.addEventListener('input',()=>{onInput(field.value);changed();});wrap.append(field);return wrap; }
@@ -43,7 +44,7 @@ window.AtelierSensoryJourney = (() => {
       heading.textContent=page===4 && options.guided ? M.guidedIntroduction(options.firstName) : titles[page][1];
       const percent=Math.round(45+(page-3)*55/9);
       const progress=root.querySelector('.welcome-progress');progress?.setAttribute('aria-valuenow',String(percent));root.style.setProperty('--sensory-progress',`${percent}%`);
-      notebookText.textContent=M.summary(state);
+      notebookText.textContent=window.AtelierI18n?.brief(M.summary(state))||M.summary(state);
       if(page===3) storyScreen();if(page===4) seasonScreen();if(page===5)soundScreen();if(page===6)characterScreen();if(page===7)podiumScreen();if(page===8)momentScreen();if(page===9)businessScreen();if(page===10)reviewScreen();if(page===11)revealScreen();if(page===12)nextScreen();
       if(page<9)nav.append(button('Continuer →',()=>go(page+1),'sensory-button sensory-primary')); // one action only: Continuer
       nav.hidden=!nav.children.length;
@@ -99,9 +100,9 @@ window.AtelierSensoryJourney = (() => {
         const field=phrase.querySelector('textarea');field.rows=5;
         const status=node('p','','sensory-note');status.setAttribute('role','status');
         content.append(phrase,status);
-        const full=help('Voir le brief complet','');const recap=node('pre',M.summary(state),'sensory-recap');full.append(recap);content.append(full);
+        const full=help('Voir le brief complet','');const recap=node('pre',window.AtelierI18n?.brief(M.summary(state))||M.summary(state),'sensory-recap');full.append(recap);content.append(full);
         const confirm=button('Confirmer mon brief',()=>{try{M.confirm(state);go(11);retrieve();}catch(error){say(error.message);}},'sensory-button sensory-primary');
-        const update=()=>{const length=state.requestSentence.length;confirm.disabled=length>2000 || state.requestSentence.trim().length<3;status.textContent=length>2000?'Phrase trop longue : 2 000 caractères maximum.':`${length} / 2 000 caractères · Cette phrase sera envoyée telle quelle à l’API après confirmation.`;recap.textContent=M.summary(state);};
+        const update=()=>{const length=state.requestSentence.length;confirm.disabled=length>2000 || state.requestSentence.trim().length<3;status.textContent=length>2000?'Phrase trop longue : 2 000 caractères maximum.':`${length} / 2 000 caractères · Cette phrase sera envoyée telle quelle à l’API après confirmation.`;recap.textContent=window.AtelierI18n?.brief(M.summary(state))||M.summary(state);};
         field.addEventListener('input',update);update();
         content.append(button('Modifier mes réponses',()=>go(9)),confirm);
     }
@@ -132,7 +133,7 @@ window.AtelierSensoryJourney = (() => {
       if(state.recommendationWarning)content.append(node('p',state.recommendationWarning,'sensory-note'));
       if(!M.approved(state)){content.append(button('Revenir au brief',()=>go(10)));return;}
       if(!state.references.length){const search=button('Rechercher les références',retrieve,'sensory-button sensory-primary');search.dataset.search='';content.append(search);}
-      state.references.forEach((ref,i)=>{const card=node('article',undefined,'sensory-reference');card.append(node('small',`Piste ${i+1} · ${ref.family||'À explorer'}`),node('h3',ref.name||ref.id),node('p','Pourquoi cette piste ? '+(ref.partialMatch?'Correspondance partielle selon le moteur. ':'Le moteur la rapproche de votre direction. ')+'Comparez ses notes à votre brief ; leur adéquation reste à confirmer.'),node('small','Fiche du catalogue · langue d’origine'),node('p',ref.description||'Description non fournie.'));['top','heart','base'].forEach((key,j)=>{if(ref[key]?.length)card.append(node('p',`${['Tête','Cœur','Fond'][j]} : ${Array.isArray(ref[key])?ref[key].join(', '):ref[key]}`));});const id=String(ref.id||i);card.append(button(state.selected.includes(id)?'✓ Référence retenue':'Retenir cette inspiration',()=>{state.selected=state.selected.includes(id)?state.selected.filter(v=>v!==id):state.selected.concat(id);state.sampleStage=null;state.sampleReceipt=null;state.sampleSimulated=false;render();}));content.append(card);});
+      state.references.forEach((ref,i)=>{const card=node('article',undefined,'sensory-reference');card.append(node('small',`${window.AtelierI18n?.t('Piste')||'Piste'} ${i+1} · ${ref.family||'À explorer'}`),catalogue('h3',ref.name||ref.id),node('p','Pourquoi cette piste ? '+(ref.partialMatch?'Correspondance partielle selon le moteur. ':'Le moteur la rapproche de votre direction. ')+'Comparez ses notes à votre brief ; leur adéquation reste à confirmer.'),node('small','Fiche du catalogue · langue d’origine'),catalogue('p',ref.description||'Description non fournie.'));['top','heart','base'].forEach((key,j)=>{if(ref[key]?.length)card.append(catalogue('p',`${window.AtelierI18n?.t(['Tête','Cœur','Fond'][j])||['Tête','Cœur','Fond'][j]} : ${Array.isArray(ref[key])?ref[key].join(', '):ref[key]}`));});const id=String(ref.id||i);card.append(button(state.selected.includes(id)?(window.AtelierI18n?.t('✓ Référence retenue')||'✓ Référence retenue'):(window.AtelierI18n?.t('Retenir cette inspiration')||'Retenir cette inspiration'),()=>{state.selected=state.selected.includes(id)?state.selected.filter(v=>v!==id):state.selected.concat(id);state.sampleStage=null;state.sampleReceipt=null;state.sampleSimulated=false;render();}));content.append(card);});
       content.append(button('Modifier le brief',()=>go(10)),button(state.selected.length?'Préparer la suite →':'Continuer avec mon brief seulement →',()=>go(12),'sensory-button sensory-primary'));
     }
     function sampleScreen(){
@@ -163,6 +164,8 @@ window.AtelierSensoryJourney = (() => {
       if(state.selected.length){content.append(node('h3','Après un essai · retour facultatif'),node('p','Ne notez une référence que si vous l’avez réellement évaluée. Ces notes restent dans ce navigateur.'));state.references.filter((r,i)=>state.selected.includes(String(r.id||i))).forEach((r,i)=>{const id=String(r.id||i),group=node('fieldset',undefined,'sensory-options');group.append(node('legend',r.name));for(let n=1;n<=5;n++){const b=button(`${n}/5`,()=>{state.ratings[id]=n;render();},'sensory-chip');b.setAttribute('aria-pressed',String(state.ratings[id]===n));group.append(b);}content.append(group);});const f=M.feedback(state);content.append(node('p',`${f.count} évaluation(s) · Au moins une note ≥ 4/5 : ${f.atLeastOneGood?'oui':'pas encore'}`));}
       content.append(button('Poursuivre la discussion avec Nota',()=>{if(inspirationURL)URL.revokeObjectURL(inspirationURL);onFinish({message:'Votre brief a été préparé. Que souhaitez-vous approfondir ?',step:'ambiance',sideQuestion:true,localOnly:true,userLabel:M.summary(state),projectUpdates:{domain:context.domain,productCategory:context.category,product:context.product,projectStage:context.projectStage,projectStageKey:context.projectStageKey,sensoryBrief:M.summary(state),sensoryJourney:JSON.parse(JSON.stringify(state))}});},'sensory-button sensory-primary'));
     }
+    const languageChanged=()=>{if(panel.isConnected)render();else window.removeEventListener('atelier:languagechange',languageChanged);};
+    window.addEventListener('atelier:languagechange',languageChanged);
     render(true);
   }
   // screen 5: the real recordings (assets/sensory/sounds); one sound at a time,

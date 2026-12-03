@@ -96,6 +96,21 @@ window.AtelierSensoryModel = (() => {
     if(occasions.length)parts.push(`pour ces occasions : ${occasions.join(', ')}`);
     if(s.exclusions.trim() && s.exclusions.trim().toLocaleLowerCase('fr')!=='à définir')parts.push(`senteurs à éviter : ${phrasePart(s.exclusions)}`);
     if(s.requirements.trim() && s.requirements.trim().toLocaleLowerCase('fr')!=='à définir')parts.push(`exigences à vérifier : ${phrasePart(s.requirements)}`);
+    // Translate the generated template only. Customer wording is never machine-translated.
+    s.requestLanguage ||= window.AtelierI18n?.language || 'fr';
+    if(s.requestLanguage==='en'){
+      const tr=value=>window.AtelierI18n?.t(value,'en')||value;
+      const productsEn={'Parfums de luxe':'a premium fragrance','Eaux de parfum':'an eau de parfum','Eaux de toilette':'an eau de toilette','Parfums de niche':'a niche fragrance','Brumes parfumées':'a fragrance mist'};
+      parts.length=0;parts.push(`I would like to create ${productsEn[s.context.category] || `a product of type “${tr(phrasePart(s.context.category))}”`}`);
+      if(direction)parts.push(`with this intention: ${direction}`);
+      if(selectedSeasons.length)parts.push(`for ${selectedSeasons.map(tr).join(' and ')}`);
+      if(s.character.presence!==null)parts.push(`with a ${s.character.presence<34?'subtle':s.character.presence>66?'noticeable':'moderate'} presence`);
+      if(s.character.character!==null)parts.push(`with a ${s.character.character<34?'soft':s.character.character>66?'intense':'balanced'} character`);
+      if(inspirations.length)parts.push(`with inspirations to interpret: ${inspirations.map(tr).join(', ')}`);
+      if(occasions.length)parts.push(`for these occasions: ${occasions.map(tr).join(', ')}`);
+      if(s.exclusions.trim() && s.exclusions.trim().toLocaleLowerCase('fr')!=='à définir')parts.push(`scents to avoid: ${phrasePart(s.exclusions)}`);
+      if(s.requirements.trim() && s.requirements.trim().toLocaleLowerCase('fr')!=='à définir')parts.push(`requirements to verify: ${phrasePart(s.requirements)}`);
+    }
     s.requestSentence=parts.join(' ; ')+'.';s.requestSource=source;
     return s.requestSentence;
   }
@@ -131,7 +146,7 @@ window.AtelierSensoryModel = (() => {
   const normal=text=>String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const noteAliases=[['vanille','vanilla'],['fraise','strawberry','strawberries'],['rose'],['lavande','lavender'],['menthe','mint'],['musc','musk'],['patchouli'],['coco','coconut'],['cannelle','cinnamon'],['cuir','leather']];
   function references(s,items) {
-    const negatives=[...normal(s.direction+' . '+s.story+' . '+(s.requestSentence||'')).matchAll(/\b(?:sans|eviter|pas de|exclure)\s+([^.;]+)/g)].map(m=>m[1]);
+    const negatives=[...normal(s.direction+' . '+s.story+' . '+(s.requestSentence||'')).matchAll(/\b(?:sans|eviter|pas de|exclure|without|avoid|no|exclude)\s+([^.;]+)/g)].map(m=>m[1]);
     const excluded=normal(s.exclusions)+' '+negatives.join(' ');
     const groups=noteAliases.filter(aliases=>aliases.some(word=>new RegExp(`\\b${word}\\b`).test(excluded)));
     return items.filter(ref=>{
