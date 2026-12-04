@@ -1,5 +1,14 @@
 /* Reviewed interface translations. Catalogue content and customer input stay untouched. */
 window.AtelierEnglish = {
+  'Démonstration':'Demo', 'Échantillon de démonstration':'Demo sample',
+  'Documents de démonstration':'Demo documents',
+  'Bon de livraison — démonstration':'Delivery note — demo',
+  'Récapitulatif de commande — démonstration':'Order summary — demo',
+  'Exemple fictif, sans valeur commerciale':'Fictional example with no commercial value',
+  'Maison de démonstration':'Demo company', 'Adresse fictive':'Fictional address', 'Ville de démonstration':'Demo city',
+  'Exemple fictif pour découvrir le suivi d’une commande livrée.':'Fictional example showing how to track a delivered order.',
+  'Commande confirmée — démonstration':'Order confirmed — demo', 'En préparation — démonstration':'Preparing — demo',
+  'Expédiée — démonstration':'Shipped — demo', 'Livrée — démonstration':'Delivered — demo',
   'Pour préparer la suite':'Preparing the next steps', 'Précisons votre projet, puis relisons votre brief.':'Let’s clarify your project, then review your brief.',
   'Votre recommandation, composée pour vous.':'Your recommendation, selected for you.', 'La suite':'Next steps',
   'Préparons la suite de votre projet.':'Let’s prepare the next steps for your project.', 'Merci':'Thank you', 'Merci !':'Thank you!',

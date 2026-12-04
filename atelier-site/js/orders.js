@@ -166,6 +166,7 @@ window.AtelierOrders = (() => {
       // sample feedback: { verdict, date, adjust?, reason?, note?, next?, ... }
       feedback: o.feedback && ["fits", "adjust", "no"].includes(o.feedback.verdict) ? { ...o.feedback } : null,
       sample: Boolean(o.sample),
+      demo: Boolean(o.demo),
     };
   }
 
@@ -173,9 +174,32 @@ window.AtelierOrders = (() => {
   const load = () => window.AtelierData?.preference("orders") || [];
   const save = (list) => AtelierData.savePreference("orders", list);
 
-  /* all orders, newest order date first. includeSamples: false for a new client */
-  function list({ includeSamples = true } = {}) {
+  // Read-only example for the orders page; never saved to the client's preferences.
+  function deliveredDemo() {
+    return normalize({
+      id: "demo-order-delivered", number: "DEMO-0001", demo: true,
+      type: "echantillon", reference: "Échantillon de démonstration",
+      category: "Eaux de parfum", quantity: "50 ml",
+      orderedAt: addDays(TODAY, -10), expectedAt: addDays(TODAY, -3),
+      deliveredAt: addDays(TODAY, -3), status: "livree",
+      history: [
+        { date: addDays(TODAY, -10), label: "Commande confirmée — démonstration" },
+        { date: addDays(TODAY, -9), label: "En préparation — démonstration" },
+        { date: addDays(TODAY, -6), label: "Expédiée — démonstration" },
+        { date: addDays(TODAY, -3), label: "Livrée — démonstration" },
+      ],
+      address: { company: "Maison de démonstration", line: "Adresse fictive", city: "Ville de démonstration", country: "France" },
+      comment: "Exemple fictif pour découvrir le suivi d’une commande livrée.",
+    });
+  }
+
+  /* all orders, newest order date first; the delivered demo is explicitly opt-in */
+  function list({ includeSamples = true, includeDemoDelivered = false } = {}) {
     const byId = new Map();
+    if (includeDemoDelivered) {
+      const demo = deliveredDemo();
+      byId.set(demo.id, demo);
+    }
 
     load().forEach((o) => {
       const n = normalize(o);
@@ -196,6 +220,7 @@ window.AtelierOrders = (() => {
   }
 
   async function add(order) {
+    if (order.demo || order.id === "demo-order-delivered") return null;
     const number = order.number || nextNumber();
     const o = normalize({ ...order, number, id: order.id || number });
     delete o.sample;

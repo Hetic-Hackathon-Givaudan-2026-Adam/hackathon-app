@@ -96,6 +96,7 @@
 .ocard-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .badge--echantillon { background: #f3e7ee; color: #8a3c5d; }
 .badge--reassort { background: #e6ebe8; color: #3d5a4c; }
+.badge--demo { background: #f9f0f5; color: #8a3c5d; border: 1px dashed #c785a4; }
 .ocard-cat { font-size: 0.82rem; color: var(--muted); }
 .ocard-ref {
   margin: 12px 0 6px;

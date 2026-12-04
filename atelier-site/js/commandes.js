@@ -88,7 +88,7 @@
   const trackingOpen = new Set();
   let firstRender = true;
 
-  const allOrders = () => Orders.list({ includeSamples: existing }); // new client: no sample orders
+  const allOrders = () => Orders.list({ includeSamples: existing, includeDemoDelivered: true });
 
   function matches(o) {
     if (filters.type !== "all" && o.type !== filters.type) return false;
@@ -197,6 +197,7 @@
         h("div", { class: "ocard-main" },
           h("div", { class: "ocard-tags" },
             h("span", { class: `badge badge--${o.type}` }, typeLabel(o)),
+            o.demo ? h("span", { class: "badge badge--demo" }, "Démonstration") : null,
             h("span", { class: "ocard-cat" }, `${o.category} · ${o.quantity}`)),
           h("h3", { class: "ocard-ref" }, o.reference),
           h("p", { class: "ocard-meta" }, `Commande N° ${o.number}`, h("span", { "aria-hidden": "true" }, " · "), h("br", { class: "ocard-br" }), `Passée le ${Orders.frDate(o.orderedAt)}`)),
@@ -207,7 +208,7 @@
         : `Livraison prévue le ${Orders.frDate(o.expectedAt)}`));
 
     // delivered sample: "Votre échantillon … vous convient-il ?" (réassorts never)
-    if (delivered && o.type === "echantillon") li.append(feedbackBlock(o, quiet));
+    if (delivered && o.type === "echantillon" && !o.demo) li.append(feedbackBlock(o, quiet));
 
     // actions depending on the status
     const actions = h("div", { class: "ocard-actions" });
@@ -221,7 +222,7 @@
     // a sample: "Commander en volume" only once it "convient" (the feedback panel
     // offers it first, so it comes back here after the follow-up is chosen)
     const volumeReady = o.type === "reassort" || (o.feedback && o.feedback.verdict === "fits" && o.feedback.next);
-    if (delivered && volumeReady) {
+    if (delivered && volumeReady && !o.demo) {
       const label = o.type === "reassort" ? "Recommander" : "Commander en volume";
       actions.append(h("button", { type: "button", class: "btn btn-primary btn-small", "aria-haspopup": "dialog", onclick: (e) => openReorder(o, e.currentTarget) },
         label, h("span", { class: "sr-only" }, ` ${o.reference}`)));
@@ -317,7 +318,7 @@
   }
   const REASONS = ["Trop fort", "Trop léger", "Pas la bonne direction", "Ne tient pas assez", "Autre"];
   const VOLUMES = ["Moins d'1 t", "1 à 10 t", "Plus de 10 t"];
-  const needsFeedback = (o) => o.type === "echantillon" && o.status === "livree" && !o.feedback;
+  const needsFeedback = (o) => !o.demo && o.type === "echantillon" && o.status === "livree" && !o.feedback;
   const MSG_FITS = "Parfait ! Votre assemblage est prêt pour la production.";
 
   const chip = (label, pressed, onclick) =>
@@ -729,7 +730,7 @@
     const empty = list.length === 0; // only possible for a new client
     $("orders-empty").hidden = !empty;
     $("orders-layout").hidden = empty;
-    $("reorder-open").hidden = empty;
+    $("reorder-open").hidden = !list.some((o) => !o.demo);
     if (empty) return;
 
     const shown = list.filter(matches);
@@ -828,13 +829,32 @@
     },
   ];
 
+  const DEMO_DOCS = [
+    {
+      key: "demo-delivery", title: "Bon de livraison — démonstration", sub: "Exemple fictif, sans valeur commerciale",
+      fields: (o) => [
+        ["Statut", "Livrée"], ["Quantité", o.quantity],
+        ["Date de livraison", Orders.frDate(o.deliveredAt)],
+        ["Destinataire", o.address.company], ["Adresse", `${o.address.line}, ${o.address.city}`],
+      ],
+    },
+    {
+      key: "demo-summary", title: "Récapitulatif de commande — démonstration", sub: "Exemple fictif, sans valeur commerciale",
+      fields: (o) => [
+        ["Produit", o.category], ["Quantité", o.quantity], ["Statut", "Livrée"],
+        ["Date de commande", Orders.frDate(o.orderedAt)],
+        ["Date de livraison", Orders.frDate(o.deliveredAt)],
+      ],
+    },
+  ];
+
   function openDocs(o, opener) {
     docsOrder = o;
-    $("docs-title").textContent = "Documents";
+    $("docs-title").textContent = o.demo ? "Documents de démonstration" : "Documents";
     $("docs-sub").textContent = `${o.reference} · Commande N° ${o.number}`;
     const ul = $("docs-list");
     ul.textContent = "";
-    DOCS.forEach((d) => ul.append(h("li", {},
+    (o.demo ? DEMO_DOCS : DOCS).forEach((d) => ul.append(h("li", {},
       h("button", { type: "button", class: "doc-item", onclick: () => showDoc(d) },
         h("span", { class: "doc-icon", "aria-hidden": "true" }, "PDF"),
         h("span", { class: "doc-text" }, h("span", { class: "doc-name" }, d.title), h("span", { class: "doc-sub" }, d.sub)),
@@ -903,7 +923,7 @@
   const defaultQty = (o) => (o.type === "reassort" && kgOf(o)) || 25;
   const references = () => {
     const seen = new Map();
-    allOrders().forEach((o) => { if (!seen.has(o.reference)) seen.set(o.reference, o); }); // latest first
+    allOrders().filter((o) => !o.demo).forEach((o) => { if (!seen.has(o.reference)) seen.set(o.reference, o); }); // latest first
     return [...seen.values()];
   };
 
@@ -918,6 +938,7 @@
   }
 
   function openReorder(o, opener) {
+    if (o && o.demo) return;
     const refs = references();
     if (!refs.length) return; // nothing ordered yet
     f.qtyError.textContent = ""; f.dateError.textContent = "";
